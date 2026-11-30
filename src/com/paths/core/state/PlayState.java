@@ -1,13 +1,16 @@
 package com.paths.core.state;
 
-import java.awt.Graphics2D;
-import com.paths.core.World;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
+import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.event.KeyEvent;
+
 import com.paths.core.GamePanel;
+import com.paths.core.KeyHandler;
+import com.paths.core.Sound;
+import com.paths.core.World;
 import com.paths.entity.GameObject;
 import com.paths.entity.monster.Monster;
 import com.paths.entity.player.Player;
@@ -15,19 +18,23 @@ import com.paths.world.Camera;
 
 /** Dev 1. Màn hình đang chơi: tạo World khi bắt đầu ván rồi giao cho World update/vẽ mỗi frame. */
 public class PlayState implements GameState {
+
     private static final Font DEBUG_FONT = new Font("Monospaced", Font.BOLD, 13);
-    private static final Font TITLE_FONT = new Font("Serif", Font.BOLD, 44);
-    private static final Font HINT_FONT = new Font("SansSerif", Font.PLAIN, 18);
-    private static final int DEATH_DELAY = 60;
+    private static final Font HINT_FONT = new Font("SansSerif", Font.PLAIN, 15);
+    private static final int GAME_OVER_DELAY = 90;
+    private static final int VICTORY_DELAY = 180; // 3 giây: xem Boss tan biến + banner nhiệm vụ tắt hẳn
     private static final int HELP_FRAMES = 360;
     private static final String[] HELP_LINES = {
-            "WASD / mũi tên : di chuyển", "SPACE : chém", "E : mở rương / nói chuyện",
-            "I : túi đồ      H : uống bình máu", "F3 : chế độ debug"};
+            "WASD / mũi tên : di chuyển", "SPACE : chém    SHIFT : lướt", "E : mở rương / nói chuyện",
+            "I : túi đồ      H : uống bình máu", "P / ESC : tạm dừng"};
+
     private final GameStateManager manager;
     private World world;
     private boolean debug = false;
     private int deathTimer = 0;
+    private int victoryTimer = 0;
     private int helpTimer = 0;
+    private int playFrames = 0;
 
     public PlayState(GameStateManager manager) {
         this.manager = manager;
@@ -35,33 +42,38 @@ public class PlayState implements GameState {
 
     @Override
     public void onEnter() {
-        if (world == null) { // Chỉ tạo World ở lần vào đầu tiên, quay lại từ Pause thì giữ nguyên
-            startNewGame();
+        Sound.loop("music");
+        if (world == null) {
+            world = new World(manager.getGamePanel().getKeyHandler());
+            world.spawnLevel();
+            helpTimer = HELP_FRAMES;
         }
-    }
-
-    private void startNewGame() {
-        world = new World(manager.getGamePanel().getKeyHandler());
-        world.spawnLevel();
-        deathTimer = 0;
-        helpTimer = HELP_FRAMES;
+        Sound.stopMusic();
     }
 
     @Override
     public void update() {
-        if (world.getKeyHandler().consumePress(KeyEvent.VK_F3)) {
+        KeyHandler keys = world.getKeyHandler();
+        if (keys.consumePress(KeyEvent.VK_F3)) {
             debug = !debug;
         }
         world.update();
+        playFrames++;
         if (helpTimer > 0) {
             helpTimer--;
         }
 
-        if (world.getPlayer().isDead()) {
-            deathTimer++;
-            if (deathTimer > DEATH_DELAY && world.getKeyHandler().consumePress(KeyEvent.VK_ENTER)) {
-                startNewGame();
-            }
+        // Dùng | (không phải ||) để LUÔN đọc cả 2 phím, tránh 1 lần bấm bị "treo" lại cho lần sau
+        boolean pausePressed = keys.consumePress(KeyEvent.VK_P) | keys.consumePress(KeyEvent.VK_ESCAPE);
+        if (pausePressed && !world.getUIManager().isBlockingGameplay() && !world.getPlayer().isDead()) {
+            manager.setState(new PauseState(manager, this));
+            return;
+        }
+
+        if (world.getPlayer().isDead() && ++deathTimer > GAME_OVER_DELAY) {
+            manager.setState(new GameOverState(manager, this));
+        } else if (world.isBossDefeated() && ++victoryTimer > VICTORY_DELAY) {
+            manager.setState(new VictoryState(manager, this));
         }
     }
 
@@ -71,50 +83,30 @@ public class PlayState implements GameState {
         if (debug) {
             drawDebug(g2);
         }
-        if (helpTimer > 0) {
-            drawHelp(g2);
-        }
-        if (deathTimer > DEATH_DELAY) {
-            drawDeathScreen(g2);
+        if (helpTimer > 0 && !world.getUIManager().isBlockingGameplay() && !world.getPlayer().isDead()) {
+            drawHelp(g2); // Ẩn khi đang mở túi đồ / hội thoại để không đè lên nhau
         }
     }
 
-    /** Bảng phím điều khiển ở giữa phía dưới, mờ dần trong 60 frame cuối */
     private void drawHelp(Graphics2D g2) {
         int alpha = Math.min(255, helpTimer * 255 / 60);
         int w = 300;
         int h = HELP_LINES.length * 20 + 20;
-        int x = 280; // Lệch phải một chút để không đè lên khung thông báo ở góc dưới trái
+        int x = 280;
         int y = GamePanel.SCREEN_HEIGHT - h - 110;
         g2.setColor(new Color(16, 20, 24, Math.min(200, alpha)));
         g2.fillRoundRect(x, y, w, h, 14, 14);
-        g2.setFont(HINT_FONT.deriveFont(15f));
+        g2.setFont(HINT_FONT);
         g2.setColor(new Color(255, 255, 255, alpha));
         for (int i = 0; i < HELP_LINES.length; i++) {
             g2.drawString(HELP_LINES[i], x + 20, y + 26 + i * 20);
         }
     }
 
-    private void drawDeathScreen(Graphics2D g2) {
-        int alpha = Math.min(170, (deathTimer - DEATH_DELAY) * 6); // Tối dần
-        g2.setColor(new Color(20, 0, 0, alpha));
-        g2.fillRect(0, 0, GamePanel.SCREEN_WIDTH, GamePanel.SCREEN_HEIGHT);
-        drawCentered(g2, "Chúc bạn may mắn lần sau :3", TITLE_FONT, new Color(230, 80, 70), 260);
-        drawCentered(g2, "Nhấn ENTER để chơi lại", HINT_FONT, Color.WHITE, 310);
-    }
-
-    private void drawCentered(Graphics2D g2, String text, Font font, Color color, int y) {
-        g2.setFont(font);
-        int w = g2.getFontMetrics().stringWidth(text);
-        g2.setColor(color);
-        g2.drawString(text, (GamePanel.SCREEN_WIDTH - w) / 2, y);
-    }
-
     private void drawDebug(Graphics2D g2) {
         Camera cam = world.getCamera();
         Player p = world.getPlayer();
 
-        // Khung va chạm: xanh = Player, đỏ = quái
         g2.setStroke(new BasicStroke(1.5f));
         drawHitbox(g2, p, cam, new Color(80, 255, 160));
         for (Monster m : world.getMonsters()) {
@@ -125,8 +117,8 @@ public class PlayState implements GameState {
             g2.setColor(new Color(255, 230, 80));
             g2.drawRect(attack.x - cam.getX(), attack.y - cam.getY(), attack.width, attack.height);
         }
+        g2.setStroke(new BasicStroke(1f));
 
-        // Bảng thông số
         int col = (int) (p.getCenterX() / GamePanel.TILE_SIZE);
         int row = (int) (p.getCenterY() / GamePanel.TILE_SIZE);
         String[] lines = {
@@ -159,5 +151,9 @@ public class PlayState implements GameState {
 
     public World getWorld() {
         return world;
+    }
+
+    public int getPlayFrames() {
+        return playFrames;
     }
 }

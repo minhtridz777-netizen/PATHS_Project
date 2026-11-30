@@ -11,8 +11,7 @@ public class GameStateManager {
 
     public GameStateManager(GamePanel gamePanel) {
         this.gamePanel = gamePanel;
-        // TODO (Dev 1, Giai đoạn 4): đổi thành setState(new MenuState(this)) khi đã có màn hình menu
-        setState(new PlayState(this));
+        setState(new MenuState(this)); // Mở game là vào màn hình chính
     }
 
     /** Rời state cũ cho gọn gàng rồi mới vào state mới */
