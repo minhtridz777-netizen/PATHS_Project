@@ -89,10 +89,8 @@ public class World {
         }
         addChest(new Chest(this, tile(33), tile(11), true));
 
-        // Nhiệm vụ (Giai đoạn 4 sẽ chuyển sang để NPC Già làng giao)
-        questManager.addQuest(new Quest("q1", "Dọn dẹp đồng cỏ", "Diệt Slime", "KILL_SLIME", 5));
-        questManager.addQuest(new Quest("q2", "Thợ săn kho báu", "Mở rương", "OPEN_CHEST", 3));
-        questManager.addQuest(new Quest("q3", "Ánh sáng cuối hầm", "Hạ Boss", "KILL_BOSS", 1));
+        // NPC Già làng đứng trong làng, nói chuyện để nhận nhiệm vụ (thay cho giao thẳng ở Giai đoạn 3)
+        addNpc(new QuestGiverNpc(this, tile(8), tile(4)));
     }
 
     /** Cập nhật cả thế giới mỗi frame. Thứ tự: bản đồ -> UI -> người chơi -> quái -> đồ vật -> camera */
