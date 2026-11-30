@@ -19,6 +19,9 @@ public class TileManager {
     // Mảng lưu ảnh đại diện cho từng mã loại ô (0 -> 7)
     private final BufferedImage[] tileImages = new BufferedImage[10];
 
+    // Bộ đếm frame cho hiệu ứng sóng nước động
+    private int waterTick = 0;
+
     public TileManager() {
         loadTileImages();
         loadMap("/maps/map01.txt");
@@ -77,25 +80,33 @@ public class TileManager {
         }
     }
 
-    /** Gọi mỗi frame (dùng cho tile động như nước gợn sóng ở Giai đoạn 3) */
+    /** Gọi mỗi frame để cập nhật chuyển động sóng nước */
     public void update() {
+        waterTick++;
     }
 
     /** Vẽ các ô địa hình đang nằm trong khung nhìn của Camera */
     public void draw(Graphics2D g2, Camera camera) {
         int tileSize = GamePanel.TILE_SIZE;
+        int camX = (camera != null) ? camera.getX() : 0;
+        int camY = (camera != null) ? camera.getY() : 0;
 
-        // Tính giới hạn cột/hàng đang hiển thị trên màn hình để tối ưu hiệu năng
-        int startCol = Math.max(0, camera.getX() / tileSize);
-        int endCol   = Math.min(mapCols - 1, (camera.getX() + GamePanel.SCREEN_WIDTH) / tileSize + 1);
-        int startRow = Math.max(0, camera.getY() / tileSize);
-        int endRow   = Math.min(mapRows - 1, (camera.getY() + GamePanel.SCREEN_HEIGHT) / tileSize + 1);
+        // Tính giới hạn cột/hàng đang hiển thị (dư 1 ô ở 4 cạnh để tránh nháy viền khi trượt camera)
+        int startCol = Math.max(0, camX / tileSize - 1);
+        int endCol   = Math.min(mapCols - 1, (camX + GamePanel.SCREEN_WIDTH) / tileSize + 1);
+        int startRow = Math.max(0, camY / tileSize - 1);
+        int endRow   = Math.min(mapRows - 1, (camY + GamePanel.SCREEN_HEIGHT) / tileSize + 1);
 
         for (int row = startRow; row <= endRow; row++) {
             for (int col = startCol; col <= endCol; col++) {
                 int type = mapTileNum[col][row];
-                int screenX = col * tileSize - camera.getX();
-                int screenY = row * tileSize - camera.getY();
+                int screenX = col * tileSize - camX;
+                int screenY = row * tileSize - camY;
+
+                // Với Cây (3) và Hoa (7) có nền trong suốt: vẽ lớp nền cỏ (0) bên dưới trước
+                if ((type == 3 || type == 7) && tileImages[0] != null) {
+                    g2.drawImage(tileImages[0], screenX, screenY, tileSize, tileSize, null);
+                }
 
                 // Vẽ ảnh nếu có, ngược lại dùng ô màu đại diện
                 if (type >= 0 && type < tileImages.length && tileImages[type] != null) {
@@ -104,8 +115,39 @@ public class TileManager {
                     g2.setColor(getTileColor(type));
                     g2.fillRect(screenX, screenY, tileSize, tileSize);
                 }
+
+                // Nếu là ô Nước (2): phủ thêm hiệu ứng sóng gợn lệch pha và bọt trắng ven bờ
+                if (type == 2) {
+                    drawWaterEffects(g2, col, row, screenX, screenY, tileSize);
+                }
             }
         }
+    }
+
+    /** Vẽ vệt sóng nước gợn lệch pha và viền bọt trắng ở cạnh tiếp giáp đất liền */
+    private void drawWaterEffects(Graphics2D g2, int col, int row, int screenX, int screenY, int tileSize) {
+        double phase = waterTick * 0.10 + col * 0.9 + row * 0.6;
+        int waveShift = (int) Math.round(Math.sin(phase) * 5);
+
+        // Dùng màu xanh biển đậm (tương phản rõ trên nền ảnh water_c sáng)
+        g2.setColor(new Color(25, 115, 185, 180));
+        g2.fillRect(screenX + 8 + waveShift, screenY + tileSize / 3, tileSize / 3, 4);
+        g2.fillRect(screenX + tileSize / 2 - waveShift, screenY + (tileSize * 2) / 3, tileSize / 3, 4);
+
+        // Viền bọt trắng ở mép tiếp giáp với các ô khác Nước (2)
+        g2.setColor(new Color(255, 255, 255, 210));
+        if (isShoreEdge(col, row - 1)) g2.fillRect(screenX, screenY, tileSize, 3);
+        if (isShoreEdge(col, row + 1)) g2.fillRect(screenX, screenY + tileSize - 3, tileSize, 3);
+        if (isShoreEdge(col - 1, row)) g2.fillRect(screenX, screenY, 3, tileSize);
+        if (isShoreEdge(col + 1, row)) g2.fillRect(screenX + tileSize - 3, screenY, 3, tileSize);
+    }
+
+    /** Kiểm tra ô hàng xóm có phải bờ đất liền (không phải Nước = 2) */
+    private boolean isShoreEdge(int col, int row) {
+        if (col < 0 || col >= mapCols || row < 0 || row >= mapRows) {
+            return false;
+        }
+        return mapTileNum[col][row] != 2;
     }
 
     /** Ô (col, row) có chặn đường không. Ngoài biên bản đồ luôn coi là chặn */
@@ -124,6 +166,21 @@ public class TileManager {
             return -1;
         }
         return mapTileNum[col][row];
+    }
+
+    /** Tên hiển thị của loại tile (dùng cho thanh trạng thái debug) */
+    public String getTileName(int type) {
+        switch (type) {
+            case 0:  return "Cỏ";
+            case 1:  return "Tường";
+            case 2:  return "Nước";
+            case 3:  return "Cây";
+            case 4:  return "Đường đất";
+            case 5:  return "Cát";
+            case 6:  return "Sàn hầm ngục";
+            case 7:  return "Hoa";
+            default: return "Ngoài biên";
+        }
     }
 
     /** Màu đại diện của 1 loại tile (để vẽ mini-map hoặc dùng khi thiếu ảnh) */
