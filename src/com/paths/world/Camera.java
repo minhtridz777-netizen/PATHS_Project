@@ -1,63 +1,72 @@
 package com.paths.world;
 
-import java.util.Random;
-import com.paths.core.GamePanel;
 import com.paths.entity.GameObject;
 
-/** Dev 3. Độ lệch (x, y) giữa thế giới và màn hình: bám theo mục tiêu, làm mượt, kẹp biên, rung. */
+/** Dev 3. Quản lý góc nhìn (viewport) bám theo nhân vật, kẹp biên bản đồ và rung màn hình. */
 public class Camera {
 
-    protected int x;
-    protected int y;
-    protected final int screenWidth;
-    protected final int screenHeight;
+    // Hệ số làm mượt: càng nhỏ camera trượt càng êm (0.15 là mức chuẩn)
+    private static final double SMOOTHING = 0.15;
 
-    // Biến phục vụ hiệu ứng rung màn hình
+    private final int screenWidth;
+    private final int screenHeight;
+
+    private double x;
+    private double y;
+
     private int shakeFrames = 0;
     private int shakeIntensity = 0;
-    private final Random random = new Random();
+    private int shakeOffsetX = 0;
+    private int shakeOffsetY = 0;
 
     public Camera(int screenWidth, int screenHeight) {
         this.screenWidth = screenWidth;
         this.screenHeight = screenHeight;
     }
 
-    /** Cập nhật vị trí camera để target nằm giữa màn hình, không lộ ra ngoài bản đồ */
+    /** Cập nhật vị trí camera bám theo tâm của mục tiêu và kẹp trong giới hạn bản đồ */
     public void update(GameObject target, int mapWidthPx, int mapHeightPx) {
-        if (target == null) return;
+        if (target != null) {
+            // Đưa tâm nhân vật về chính giữa màn hình
+            double targetX = target.getCenterX() - (screenWidth / 2.0);
+            double targetY = target.getCenterY() - (screenHeight / 2.0);
 
-        // 1. Tính tọa độ để tâm của target nằm chính giữa màn hình
-        int centerX = (int) (target.getX() + GamePanel.TILE_SIZE / 2);
-        int centerY = (int) (target.getY() + GamePanel.TILE_SIZE / 2);
+            // Nội suy tuyến tính (Lerp) để camera lướt theo từ từ thay vì giật cứng
+            x += (targetX - x) * SMOOTHING;
+            y += (targetY - y) * SMOOTHING;
+        }
 
-        int targetCamX = centerX - screenWidth / 2;
-        int targetCamY = centerY - screenHeight / 2;
+        // Kẹp biên: không cho camera đi ra ngoài vùng đen bên ngoài bản đồ
+        double maxX = Math.max(0, mapWidthPx - screenWidth);
+        double maxY = Math.max(0, mapHeightPx - screenHeight);
+        if (x < 0) x = 0;
+        if (y < 0) y = 0;
+        if (x > maxX) x = maxX;
+        if (y > maxY) y = maxY;
 
-        // 2. Kẹp biên để không lộ khoảng đen ngoài rìa bản đồ
-        int maxCamX = Math.max(0, mapWidthPx - screenWidth);
-        int maxCamY = Math.max(0, mapHeightPx - screenHeight);
-
-        this.x = Math.max(0, Math.min(targetCamX, maxCamX));
-        this.y = Math.max(0, Math.min(targetCamY, maxCamY));
-
-        // 3. Áp dụng độ lệch rung màn hình nếu đang trong thời gian hiệu ứng
+        // Tính độ lệch rung màn hình (tính sau khi kẹp biên để đứng sát góc map vẫn rung được)
         if (shakeFrames > 0) {
-            int offsetX = random.nextInt(shakeIntensity * 2 + 1) - shakeIntensity;
-            int offsetY = random.nextInt(shakeIntensity * 2 + 1) - shakeIntensity;
-            this.x += offsetX;
-            this.y += offsetY;
+            shakeOffsetX = (int) Math.round((Math.random() * 2 - 1) * shakeIntensity);
+            shakeOffsetY = (int) Math.round((Math.random() * 2 - 1) * shakeIntensity);
             shakeFrames--;
+        } else {
+            shakeOffsetX = 0;
+            shakeOffsetY = 0;
+            shakeIntensity = 0;
         }
     }
 
-    /** Rung màn hình trong frames frame, biên độ intensity pixel (vd khi bị đánh trúng) */
+    /** Kích hoạt hiệu ứng rung màn hình trong số frame nhất định với biên độ pixel */
     public void shake(int frames, int intensity) {
-        if (frames > 0 && intensity > 0) {
-            this.shakeFrames = frames;
-            this.shakeIntensity = intensity;
-        }
+        this.shakeFrames = Math.max(this.shakeFrames, frames);
+        this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
     }
 
-    public int getX() { return x; }
-    public int getY() { return y; }
+    public int getX() {
+        return (int) Math.round(x) + shakeOffsetX;
+    }
+
+    public int getY() {
+        return (int) Math.round(y) + shakeOffsetY;
+    }
 }
