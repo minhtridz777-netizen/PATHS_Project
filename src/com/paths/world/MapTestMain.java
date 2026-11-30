@@ -19,8 +19,10 @@ public class MapTestMain {
         TileManager map = new TileManager();
         Camera camera = new Camera(GamePanel.SCREEN_WIDTH, GamePanel.SCREEN_HEIGHT);
         CollisionChecker cc = new CollisionChecker(map);
+        LightingEffect lighting = new LightingEffect(map);
 
-        Entity probe = new Entity(World.tile(6), World.tile(6), 24, 24, 1, 5) {
+        // Nhân vật thử nghiệm có 100 HP để kiểm tra cả Bẫy chông trừ máu và Suối hồi phục
+        Entity probe = new Entity(World.tile(6), World.tile(6), 24, 24, 100, 5) {
             @Override
             public void attack() {
             }
@@ -36,7 +38,6 @@ public class MapTestMain {
 
                 moveWithCollision(dx, dy, cc);
 
-                // In dấu chân khi bước trên cát hoặc cỏ
                 if (dx != 0 || dy != 0) {
                     Rectangle b = getBounds();
                     map.addFootprint(b.getCenterX(), b.y + b.height - 2);
@@ -63,30 +64,38 @@ public class MapTestMain {
             }
         };
 
-        TestWindow.open("Test Bản đồ - Giai đoạn 3 (Sinh thái & Ngày/Đêm)", keys,
+        TestWindow.open("Test Bản đồ Nâng Cao (OOP Đa Bản Đồ & Hệ Sinh Thái)", keys,
                 () -> {
                     probe.update();
                     map.update();
+                    map.updateFeatures(probe, camera);
+
                     if (keys.consumePress(KeyEvent.VK_SPACE)) {
                         camera.shake(20, 6);
                     }
                     if (keys.consumePress(KeyEvent.VK_T)) {
                         map.advanceTime(0.25);
                     }
+                    if (keys.consumePress(KeyEvent.VK_F)) {
+                        lighting.toggleTorch();
+                    }
                     camera.update(probe, map.getMapWidthPx(), map.getMapHeightPx());
+                    lighting.update(probe);
                 },
                 g2 -> {
                     map.draw(g2, camera);
                     probe.draw(g2, camera);
+                    lighting.draw(g2, probe, camera);
 
                     int col = (int) (probe.getCenterX() / GamePanel.TILE_SIZE);
                     int row = (int) (probe.getCenterY() / GamePanel.TILE_SIZE);
-                    g2.setColor(new Color(0, 0, 0, 175));
+                    g2.setColor(new Color(0, 0, 0, 185));
                     g2.fillRect(0, 0, GamePanel.SCREEN_WIDTH, 26);
                     g2.setColor(Color.WHITE);
-                    g2.setFont(new Font("SansSerif", Font.PLAIN, 13));
-                    g2.drawString(String.format("Ô (%d, %d) %s | %s | T: Đổi giờ | B: Boss | SPACE: Rung",
-                            col, row, map.getTileName(map.getTileType(col, row)), map.getTimePeriodName()), 10, 18);
+                    g2.setFont(new Font("SansSerif", Font.PLAIN, 12));
+                    g2.drawString(String.format("%s | Ô (%d,%d) %s | F: Đuốc | T: Giờ | B: Boss | SPACE: Rung",
+                            map.getCurrentMapName(),
+                            col, row, map.getTileName(map.getTileType(col, row))), 10, 18);
                 });
     }
 }

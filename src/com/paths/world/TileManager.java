@@ -15,8 +15,9 @@ import java.util.Map;
 import javax.imageio.ImageIO;
 
 import com.paths.core.GamePanel;
+import com.paths.entity.Entity;
 
-/** Dev 3. Quản lý bản đồ, auto-tiling chuẩn, hệ sinh thái sống (cá, bướm, đom đóm, dấu chân), chu kỳ ngày/đêm và va chạm. */
+/** Dev 3. Quản lý đa bản đồ, auto-tiling, hệ sinh thái sống, chu kỳ ngày/đêm, vật thể tương tác (OOP) và va chạm. */
 public class TileManager {
 
     protected int mapCols = 40;
@@ -26,9 +27,13 @@ public class TileManager {
     private final Map<String, BufferedImage> sprites = new HashMap<>();
     private int animTick = 0;
 
-    // Thời gian trong ngày: 0.0 -> 1.0 (0.25 = trưa, 0.65 = hoàng hôn, 0.85 = đêm)
+    // Thời gian trong ngày: 0.0 -> 1.0 (0.28 = ngày, 0.65 = hoàng hôn, 0.85 = đêm)
     private double timeOfDay = 0.28;
     private boolean autoDayNightCycle = true;
+
+    // Quản lý đa bản đồ và danh sách vật thể tương tác (Tính đa hình OOP qua WorldFeature)
+    private String currentMapPath = "/maps/map01.txt";
+    private final List<WorldFeature> features = new ArrayList<>();
 
     // Hệ sinh thái động: Cá bơi dưới hồ, Bướm/Đom đóm trên cạn, Dấu chân trên cát
     private final List<KoiFish> fishes = new ArrayList<>();
@@ -37,8 +42,7 @@ public class TileManager {
 
     public TileManager() {
         loadAllSprites();
-        loadMap("/maps/map01.txt");
-        initEcosystem();
+        switchMap("/maps/map01.txt");
     }
 
     private void loadAllSprites() {
@@ -113,7 +117,65 @@ public class TileManager {
         }
     }
 
-    /** Khởi tạo đàn cá ở các ô nước và bướm/đom đóm quanh các khóm hoa */
+    /** Chuyển đổi bản đồ và tự động bố trí lại hệ sinh thái cùng các công trình tương tác */
+    public void switchMap(String filePath) {
+        this.currentMapPath = filePath;
+        loadMap(filePath);
+        footprints.clear();
+        initEcosystem();
+        initFeaturesForCurrentMap();
+    }
+
+    public boolean isDungeonMap() {
+        return currentMapPath != null && currentMapPath.contains("map02");
+    }
+
+    public String getCurrentMapName() {
+        return isDungeonMap() ? "Tầng Sâu Hầm Ngục (Map 02)" : "Thung Lũng Khởi Đầu (Map 01)";
+    }
+
+    public List<WorldFeature> getFeatures() {
+        return features;
+    }
+
+    /** Cập nhật và kiểm tra tương tác đa hình giữa nhân vật với Bẫy, Suối hồi phục và Cổng dịch chuyển */
+    public void updateFeatures(Entity entity, Camera camera) {
+        List<WorldFeature> snapshot = new ArrayList<>(features);
+        for (WorldFeature f : snapshot) {
+            f.update(this, camera);
+            if (entity != null) {
+                f.onEntityStep(entity, this, camera);
+            }
+        }
+    }
+
+    private void initFeaturesForCurrentMap() {
+        features.clear();
+        if (isDungeonMap()) {
+            // Map 02: Hầm ngục mê cung với đuốc dẫn đường, bẫy chông theo nhịp và cổng quay về Map 01
+            features.add(new MapPortal(3, 3, "/maps/map01.txt", 34, 24));
+            features.add(new WallTorch(5, 2));
+            features.add(new WallTorch(15, 7));
+            features.add(new WallTorch(25, 14));
+            features.add(new WallTorch(35, 25));
+            features.add(new HealingFountain(20, 14));
+
+            features.add(new SpikeTrap(11, 7, 0));
+            features.add(new SpikeTrap(13, 7, 60));
+            features.add(new SpikeTrap(18, 14, 30));
+            features.add(new SpikeTrap(28, 22, 90));
+        } else {
+            // Map 01: Suối hồi phục ở khu rừng + Đuốc tường dẫn lối trong hầm + Cổng vào Map 02
+            features.add(new HealingFountain(13, 19));
+            features.add(new WallTorch(19, 13));
+            features.add(new WallTorch(30, 13));
+            features.add(new WallTorch(36, 20));
+            features.add(new SpikeTrap(32, 16, 0));
+            features.add(new SpikeTrap(34, 20, 90));
+            features.add(new MapPortal(35, 24, "/maps/map02.txt", 4, 3));
+        }
+    }
+
     private void initEcosystem() {
         fishes.clear();
         butterflies.clear();
@@ -122,14 +184,12 @@ public class TileManager {
         for (int col = 0; col < mapCols; col++) {
             for (int row = 0; row < mapRows; row++) {
                 int type = mapTileNum[col][row];
-                // Thả cá ở các ô nước trung tâm (4 phía đều là nước)
                 if (type == 2 && getTileType(col - 1, row) == 2 && getTileType(col + 1, row) == 2
                         && getTileType(col, row - 1) == 2 && getTileType(col, row + 1) == 2) {
                     if ((col + row) % 2 == 0) {
                         fishes.add(new KoiFish(col * tileSize + 24, row * tileSize + 24));
                     }
                 }
-                // Thả bướm ở gần hoa (7)
                 if (type == 7 && butterflies.size() < 12) {
                     butterflies.add(new Butterfly(col * tileSize + 24, row * tileSize + 24, (col + row) % 2 == 0));
                 }
@@ -137,7 +197,6 @@ public class TileManager {
         }
     }
 
-    /** Ghi nhận dấu chân khi nhân vật bước trên Cát (5) hoặc Cỏ (0) */
     public void addFootprint(double worldX, double worldY) {
         int col = (int) (worldX / GamePanel.TILE_SIZE);
         int row = (int) (worldY / GamePanel.TILE_SIZE);
@@ -154,7 +213,6 @@ public class TileManager {
         }
     }
 
-    /** Tua nhanh thời gian trong ngày (dùng để test hiệu ứng Ngày - Hoàng hôn - Đêm) */
     public void advanceTime(double delta) {
         timeOfDay = (timeOfDay + delta) % 1.0;
     }
@@ -170,22 +228,18 @@ public class TileManager {
         animTick++;
 
         if (autoDayNightCycle) {
-            // Một vòng ngày đêm trọn vẹn mất ~90 giây ở 60 FPS
             timeOfDay = (timeOfDay + 0.00018) % 1.0;
         }
 
-        // Cập nhật đàn cá bơi dưới nước (chỉ bơi trong các ô mã 2)
         int tileSize = GamePanel.TILE_SIZE;
         for (KoiFish fish : fishes) {
             fish.update(this, tileSize);
         }
 
-        // Cập nhật bướm / đom đóm bay lượn
         for (Butterfly b : butterflies) {
             b.update(getMapWidthPx(), getMapHeightPx());
         }
 
-        // Làm mờ dần dấu chân cũ
         Iterator<Footprint> it = footprints.iterator();
         while (it.hasNext()) {
             Footprint fp = it.next();
@@ -218,7 +272,12 @@ public class TileManager {
             }
         }
 
-        // 2. Vẽ dấu chân trên cát/cỏ
+        // 2. Vẽ các công trình & bẫy tương tác trên bản đồ (Đa hình WorldFeature)
+        for (WorldFeature f : features) {
+            f.draw(g2, camera);
+        }
+
+        // 3. Vẽ dấu chân trên cát/cỏ
         for (Footprint fp : footprints) {
             int sx = (int) fp.x - camX;
             int sy = (int) fp.y - camY;
@@ -227,19 +286,21 @@ public class TileManager {
             g2.fillOval(sx - 4, sy - 2, 8, 5);
         }
 
-        // 3. Vẽ đàn cá Koi bơi dưới mặt nước + vòng gợn sóng
+        // 4. Vẽ đàn cá Koi bơi dưới mặt nước
         for (KoiFish fish : fishes) {
             fish.draw(g2, camX, camY, animTick);
         }
 
-        // 4. Vẽ bướm (ban ngày) hoặc đom đóm phát sáng (ban đêm)
+        // 5. Vẽ bướm (ban ngày) hoặc đom đóm phát sáng (ban đêm)
         boolean isNight = (timeOfDay < 0.22 || timeOfDay > 0.72);
         for (Butterfly b : butterflies) {
             b.draw(g2, camX, camY, animTick, isNight);
         }
 
-        // 5. Phủ ánh sáng khí quyển (Hoàng hôn cam ấm / Đêm xanh thẫm)
-        drawAtmosphereTint(g2);
+        // 6. Phủ ánh sáng khí quyển (chỉ áp dụng ở bản đồ ngoài trời Map 01)
+        if (!isDungeonMap()) {
+            drawAtmosphereTint(g2);
+        }
     }
 
     private void drawTileAt(Graphics2D g2, int type, int col, int row, int screenX, int screenY, int tileSize) {
@@ -255,7 +316,6 @@ public class TileManager {
                 return;
 
             case 1: {
-                // Sửa lỗi tường biên trái: dùng wall_b làm mặc định cho tường bao quanh map
                 BufferedImage img = getWallSprite(col, row);
                 if (img != null) {
                     g2.drawImage(img, screenX, screenY, tileSize, tileSize, null);
@@ -269,7 +329,6 @@ public class TileManager {
             }
 
             case 2: {
-                // Kiểm tra cả cụm hồ nước: nếu cụm nước nằm trong vùng có cát (5) -> dùng đồng bộ 1 kiểu bờ cát sạch đẹp
                 if (isPondSurroundedBySand(col, row)) {
                     drawCleanSandyPond(g2, col, row, screenX, screenY, tileSize);
                 } else {
@@ -339,7 +398,6 @@ public class TileManager {
         g2.fillRect(screenX, screenY, tileSize, tileSize);
     }
 
-    /** Chọn sprite tường chuẩn: tường dọc biên trái/phải dùng wall_b có họa tiết gạch thay vì wall_c xám trơn */
     private BufferedImage getWallSprite(int col, int row) {
         if (col == 0 || col == mapCols - 1) {
             return getSprite("wall_b", "wall_c");
@@ -347,7 +405,6 @@ public class TileManager {
         return getAutoTileSprite("wall", 1, col, row, "wall_b");
     }
 
-    /** Kiểm tra xem vùng nước quanh (col, row) có thuộc ốc đảo bãi cát không (bán kính 2 ô) */
     private boolean isPondSurroundedBySand(int col, int row) {
         for (int dc = -2; dc <= 2; dc++) {
             for (int dr = -2; dr <= 2; dr++) {
@@ -359,7 +416,6 @@ public class TileManager {
         return false;
     }
 
-    /** Vẽ hồ nước trên cát liền mạch: nền nước tĩnh sắc nét + viền cát ướt & bọt sóng bo góc đồng nhất 100% */
     private void drawCleanSandyPond(Graphics2D g2, int col, int row, int screenX, int screenY, int tileSize) {
         BufferedImage waterImg = getSprite("water_c", null);
         if (waterImg != null) {
@@ -404,7 +460,6 @@ public class TileManager {
             g2.fillRect(screenX + tileSize - 4 - foamPulse, screenY, foamPulse, tileSize);
         }
 
-        // Bo góc ngoài
         int r = 10;
         g2.setColor(sandColor);
         if (!topW && !leftW)   g2.fillRect(screenX, screenY, r, r);
@@ -412,7 +467,6 @@ public class TileManager {
         if (!botW && !leftW)   g2.fillRect(screenX, screenY + tileSize - r, r, r);
         if (!botW && !rightW)  g2.fillRect(screenX + tileSize - r, screenY + tileSize - r, r, r);
 
-        // Bo góc lõm (inner corners) để phần eo hồ nối mượt vào thân hồ
         int innerR = 7;
         if (topW && leftW && getTileType(col - 1, row - 1) != 2) {
             g2.setColor(wetSand);
@@ -444,7 +498,6 @@ public class TileManager {
         }
     }
 
-    /** Vẽ các vòng gợn sóng lan tỏa nhẹ trên mặt nước */
     private void drawWaterRipples(Graphics2D g2, int col, int row, int screenX, int screenY, int tileSize) {
         int cycle = (animTick + col * 17 + row * 29) % 90;
         if (cycle < 45) {
@@ -520,14 +573,11 @@ public class TileManager {
         if (botG && rightG)  g2.fillRect(screenX + tileSize - corner, screenY + tileSize - corner, corner, corner);
     }
 
-    /** Phủ ánh sáng khí quyển theo thời gian trong ngày (Hoàng hôn / Đêm) */
     private void drawAtmosphereTint(Graphics2D g2) {
         Color tint = null;
         if (timeOfDay >= 0.60 && timeOfDay < 0.76) {
-            // Hoàng hôn cam ấm dịu
             tint = new Color(255, 130, 50, 38);
         } else if (timeOfDay >= 0.76 || timeOfDay < 0.20) {
-            // Ban đêm xanh thẫm huyền ảo (vẫn nhìn rõ mọi chi tiết)
             tint = new Color(15, 25, 65, 85);
         }
         if (tint != null) {
@@ -647,7 +697,6 @@ public class TileManager {
             double ny = y + vy;
             int col = (int) (nx / tileSize);
             int row = (int) (ny / tileSize);
-            // Chỉ bơi trong các ô nước (mã 2) và giữ khoảng cách an toàn với bờ
             if (tm.getTileType(col, row) == 2
                     && tm.getTileType((int) ((nx - 10) / tileSize), row) == 2
                     && tm.getTileType((int) ((nx + 10) / tileSize), row) == 2
@@ -669,7 +718,6 @@ public class TileManager {
             int tailWag = (int) Math.round(Math.sin(tick * 0.25) * 2);
             g2.setColor(bodyColor);
             g2.fillOval(sx - 5, sy - 3, 10, 6);
-            // Đuôi cá vẫy theo hướng bơi
             int tailX = (vx >= 0) ? sx - 8 : sx + 5;
             g2.fillOval(tailX, sy - 2 + tailWag, 4, 4);
         }
@@ -702,14 +750,12 @@ public class TileManager {
             if (sx < -20 || sx > GamePanel.SCREEN_WIDTH + 20 || sy < -20 || sy > GamePanel.SCREEN_HEIGHT + 20) return;
 
             if (isNight) {
-                // Ban đêm biến thành đom đóm phát sáng vàng xanh lập lòe
                 int glow = (int) (130 + Math.sin(tick * 0.12 + phase) * 90);
                 g2.setColor(new Color(220, 255, 110, Math.max(40, glow / 3)));
                 g2.fillOval(sx - 6, sy - 6, 12, 12);
                 g2.setColor(new Color(240, 255, 150, Math.max(80, glow)));
                 g2.fillRect(sx - 1, sy - 1, 3, 3);
             } else {
-                // Ban ngày là bướm vỗ cánh
                 int wingSpan = (tick % 12 < 6) ? 4 : 2;
                 g2.setColor(isGold ? new Color(255, 215, 70, 220) : new Color(255, 255, 255, 220));
                 g2.fillRect(sx - wingSpan, sy - 2, wingSpan, 4);
