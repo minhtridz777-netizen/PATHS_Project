@@ -18,8 +18,8 @@ public class MapTestMain {
         KeyHandler keys = new KeyHandler();
         TileManager map = new TileManager();
         Camera camera = new Camera(GamePanel.SCREEN_WIDTH, GamePanel.SCREEN_HEIGHT);
+        CollisionChecker cc = new CollisionChecker(map);
 
-        // Tạo nhân vật thử nghiệm (ô vuông trắng) tại ô (6, 6), tốc độ 5 px/frame
         Entity probe = new Entity(World.tile(6), World.tile(6), 24, 24, 1, 5) {
             @Override
             public void attack() {
@@ -27,10 +27,30 @@ public class MapTestMain {
 
             @Override
             public void update() {
-                if (keys.upPressed) y -= speed;
-                if (keys.downPressed) y += speed;
-                if (keys.leftPressed) x -= speed;
-                if (keys.rightPressed) x += speed;
+                double dx = 0;
+                double dy = 0;
+                if (keys.upPressed) dy -= speed;
+                if (keys.downPressed) dy += speed;
+                if (keys.leftPressed) dx -= speed;
+                if (keys.rightPressed) dx += speed;
+
+                moveWithCollision(dx, dy, cc);
+
+                // In dấu chân khi bước trên cát hoặc cỏ
+                if (dx != 0 || dy != 0) {
+                    Rectangle b = getBounds();
+                    map.addFootprint(b.getCenterX(), b.y + b.height - 2);
+                }
+
+                if (keys.consumePress(KeyEvent.VK_B)) {
+                    if (width == 24) {
+                        width = 64;
+                        height = 64;
+                    } else {
+                        width = 24;
+                        height = 24;
+                    }
+                }
             }
 
             @Override
@@ -43,12 +63,15 @@ public class MapTestMain {
             }
         };
 
-        TestWindow.open("Test Bản đồ - Giai đoạn 2 (Camera & Nước động)", keys,
+        TestWindow.open("Test Bản đồ - Giai đoạn 3 (Sinh thái & Ngày/Đêm)", keys,
                 () -> {
                     probe.update();
                     map.update();
                     if (keys.consumePress(KeyEvent.VK_SPACE)) {
                         camera.shake(20, 6);
+                    }
+                    if (keys.consumePress(KeyEvent.VK_T)) {
+                        map.advanceTime(0.25);
                     }
                     camera.update(probe, map.getMapWidthPx(), map.getMapHeightPx());
                 },
@@ -58,12 +81,12 @@ public class MapTestMain {
 
                     int col = (int) (probe.getCenterX() / GamePanel.TILE_SIZE);
                     int row = (int) (probe.getCenterY() / GamePanel.TILE_SIZE);
-                    g2.setColor(new Color(0, 0, 0, 160));
+                    g2.setColor(new Color(0, 0, 0, 175));
                     g2.fillRect(0, 0, GamePanel.SCREEN_WIDTH, 26);
                     g2.setColor(Color.WHITE);
-                    g2.setFont(new Font("SansSerif", Font.PLAIN, 14));
-                    g2.drawString(String.format("Ô (%d, %d) %s   |   WASD di chuyển   |   SPACE rung màn hình",
-                            col, row, map.getTileName(map.getTileType(col, row))), 10, 18);
+                    g2.setFont(new Font("SansSerif", Font.PLAIN, 13));
+                    g2.drawString(String.format("Ô (%d, %d) %s | %s | T: Đổi giờ | B: Boss | SPACE: Rung",
+                            col, row, map.getTileName(map.getTileType(col, row)), map.getTimePeriodName()), 10, 18);
                 });
     }
 }
