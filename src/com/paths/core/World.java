@@ -1,6 +1,7 @@
 package com.paths.core;
 
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -38,10 +39,18 @@ public class World {
 
     private final Player player;                    // Dev 2
 
-    private final List<Monster> monsters = new ArrayList<>(); // Dev 4
-    private final List<Item> items = new ArrayList<>();       // Dev 4
-    private final List<Chest> chests = new ArrayList<>();     // Dev 4
-    private final List<QuestGiverNpc> npcs = new ArrayList<>(); // Dev 5
+    /** Gom nhóm thực thể theo từng bản đồ để khi qua Cổng dịch chuyển không bị lẫn Quái/Rương/NPC giữa 2 tầng */
+    private static class LevelEntities {
+        final List<Monster> monsters = new ArrayList<>(); // Dev 4
+        final List<Item> items = new ArrayList<>();       // Dev 4
+        final List<Chest> chests = new ArrayList<>();     // Dev 4
+        final List<QuestGiverNpc> npcs = new ArrayList<>(); // Dev 5
+    }
+
+    private final LevelEntities map01Entities = new LevelEntities();
+    private final LevelEntities map02Entities = new LevelEntities();
+    private LevelEntities activeEntities = map01Entities;
+    private boolean inDungeonMap = false;
 
     private final QuestManager questManager;        // Dev 5
     private final UIManager uiManager;              // Dev 5
@@ -62,10 +71,13 @@ public class World {
 
     /**
      * Đặt người chơi, quái, rương, NPC lên bản đồ. Tọa độ tính theo Ô (cột, hàng), dùng hàm tile(n).
-     * Mọi vị trí bên dưới đã được kiểm tra là ô đi được trên map01.txt của Dev 3.
+     * Map 01 giữ đúng toàn bộ vị trí theo kế hoạch gốc; Boss và đội canh gác tầng sâu nằm ở Map 02.
      */
     public void spawnLevel() {
         player.setPosition(tile(6), tile(6));
+
+        // ================= MAP 01: MẶT ĐẤT & TIỀN SẢNH HẦM NGỤC (ĐÚNG BẢN GỐC) =================
+        activeEntities = map01Entities;
 
         // Slime ở đồng cỏ bên trái sông
         int[][] slimes = {{12, 11}, {15, 17}, {10, 18}, {13, 24}, {4, 13}, {16, 10}};
@@ -73,27 +85,38 @@ public class World {
             addMonster(new Slime(this, tile(p[0]), tile(p[1])));
         }
 
-        // Skeleton trong rừng (bên phải sông) và trong hầm ngục
+        // Skeleton trong rừng (bên phải sông) và tiền sảnh hầm ngục Map 01
         int[][] skeletons = {{25, 5}, {30, 8}, {35, 4}, {27, 11}, {36, 10}, {28, 20}, {34, 20}};
         for (int[] p : skeletons) {
             addMonster(new Skeleton(this, tile(p[0]), tile(p[1])));
         }
 
-        // Boss trong phòng cuối hầm ngục (chiếm 2x2 ô: cột 30-31, hàng 24-25)
-        addMonster(new Boss(this, tile(30), tile(24)));
-
-        // Rương: 4 rương thường + 1 rương vàng (có Kiếm sắt) giấu trong rừng
+        // Rương trên Map 01: 4 rương thường + 1 rương vàng (có Kiếm sắt) giấu trong rừng
         int[][] chestSpots = {{3, 3}, {11, 27}, {37, 2}, {35, 26}};
         for (int[] p : chestSpots) {
             addChest(new Chest(this, tile(p[0]), tile(p[1]), false));
         }
         addChest(new Chest(this, tile(33), tile(11), true));
 
-        // NPC Già làng đứng trong làng, nói chuyện để nhận nhiệm vụ (thay cho giao thẳng ở Giai đoạn 3)
+        // NPC Già làng đứng trong làng, nói chuyện để nhận nhiệm vụ
         addNpc(new QuestGiverNpc(this, tile(8), tile(4)));
+
+        // ================= MAP 02: TẦNG SÂU HẦM NGỤC & ĐẠI SẢNH BOSS =================
+        activeEntities = map02Entities;
+
+        int[][] deepSkeletons = {{16, 10}, {8, 18}, {28, 20}};
+        for (int[] p : deepSkeletons) {
+            addMonster(new Skeleton(this, tile(p[0]), tile(p[1])));
+        }
+        addChest(new Chest(this, tile(35), tile(26), false));
+        addMonster(new Boss(this, tile(20), tile(26)));
+
+        // Khởi đầu ván chơi ở Map 01
+        inDungeonMap = tileManager.isDungeonMap();
+        activeEntities = inDungeonMap ? map02Entities : map01Entities;
     }
 
-    /** Cập nhật cả thế giới mỗi frame. Thứ tự: bản đồ -> UI -> người chơi -> quái -> đồ vật -> camera */
+    /** Cập nhật cả thế giới mỗi frame. Thứ tự: bản đồ -> UI -> người chơi -> bẫy/cổng/ánh sáng -> quái -> đồ vật -> camera */
     public void update() {
         tileManager.update();
         uiManager.update();
@@ -103,25 +126,39 @@ public class World {
             return;
         }
 
+        double prevX = player.getX();
+        double prevY = player.getY();
         player.update();
+        if (player.getX() != prevX || player.getY() != prevY) {
+            Rectangle b = player.getBounds();
+            tileManager.addFootprint(b.getCenterX(), b.y + b.height - 2);
+        }
+
+        tileManager.updateFeatures(player, camera);
+        if (tileManager.isDungeonMap() != inDungeonMap) {
+            inDungeonMap = tileManager.isDungeonMap();
+            activeEntities = inDungeonMap ? map02Entities : map01Entities;
+            uiManager.showMessage("Đã vào: " + tileManager.getCurrentMapName());
+        }
+        lighting.update(player);
 
         // Duyệt trên BẢN SAO danh sách: trong lúc update, quái có thể chết và rơi đồ
         // (thêm phần tử vào items), duyệt bản sao thì không bị lỗi ConcurrentModificationException
-        for (Monster m : new ArrayList<>(monsters)) {
+        for (Monster m : new ArrayList<>(activeEntities.monsters)) {
             m.update();
         }
-        for (Item item : new ArrayList<>(items)) {
+        for (Item item : new ArrayList<>(activeEntities.items)) {
             item.update();
         }
-        for (Chest chest : new ArrayList<>(chests)) {
+        for (Chest chest : new ArrayList<>(activeEntities.chests)) {
             chest.update();
         }
-        for (QuestGiverNpc npc : npcs) {
+        for (QuestGiverNpc npc : activeEntities.npcs) {
             npc.update();
         }
 
-        monsters.removeIf(Monster::isRemovable);
-        items.removeIf(Item::isPickedUp);
+        activeEntities.monsters.removeIf(Monster::isRemovable);
+        activeEntities.items.removeIf(Item::isPickedUp);
 
         questManager.update();
         camera.update(player, tileManager.getMapWidthPx(), tileManager.getMapHeightPx());
@@ -130,16 +167,16 @@ public class World {
     /** Vẽ theo lớp (layer): vẽ sau sẽ đè lên vẽ trước. UI luôn vẽ cuối cùng. */
     public void render(Graphics2D g2) {
         tileManager.draw(g2, camera);
-        for (Chest chest : chests) {
+        for (Chest chest : activeEntities.chests) {
             chest.draw(g2, camera);
         }
-        for (Item item : items) {
+        for (Item item : activeEntities.items) {
             item.draw(g2, camera);
         }
-        for (QuestGiverNpc npc : npcs) {
+        for (QuestGiverNpc npc : activeEntities.npcs) {
             npc.draw(g2, camera);
         }
-        for (Monster m : monsters) {
+        for (Monster m : activeEntities.monsters) {
             m.draw(g2, camera);
         }
         player.draw(g2, camera);
@@ -171,8 +208,8 @@ public class World {
         IInteractable best = null;
         double bestDist = maxDistance;
         List<GameObject> candidates = new ArrayList<>();
-        candidates.addAll(chests);
-        candidates.addAll(npcs);
+        candidates.addAll(activeEntities.chests);
+        candidates.addAll(activeEntities.npcs);
         for (GameObject obj : candidates) {
             IInteractable target = (IInteractable) obj;
             double d = from.distanceTo(obj);
@@ -187,20 +224,20 @@ public class World {
     // ===================== THÊM ĐỐI TƯỢNG =====================
 
     public void addMonster(Monster monster) {
-        monsters.add(monster);
+        activeEntities.monsters.add(monster);
     }
 
     /** Thêm vật phẩm lên bản đồ (vd quái chết rơi đồ, rương mở ra đồ) */
     public void addItem(Item item) {
-        items.add(item);
+        activeEntities.items.add(item);
     }
 
     public void addChest(Chest chest) {
-        chests.add(chest);
+        activeEntities.chests.add(chest);
     }
 
     public void addNpc(QuestGiverNpc npc) {
-        npcs.add(npc);
+        activeEntities.npcs.add(npc);
     }
 
     // ===================== GETTER =====================
@@ -210,16 +247,16 @@ public class World {
     public CollisionChecker getCollisionChecker() { return collisionChecker; }
     public Camera getCamera() { return camera; }
     public Player getPlayer() { return player; }
-    public List<Monster> getMonsters() { return monsters; }
-    public List<Item> getItems() { return items; }
-    public List<Chest> getChests() { return chests; }
-    public List<QuestGiverNpc> getNpcs() { return npcs; }
+    public List<Monster> getMonsters() { return activeEntities.monsters; }
+    public List<Item> getItems() { return activeEntities.items; }
+    public List<Chest> getChests() { return activeEntities.chests; }
+    public List<QuestGiverNpc> getNpcs() { return activeEntities.npcs; }
     public QuestManager getQuestManager() { return questManager; }
     public UIManager getUIManager() { return uiManager; }
 
-    /** Boss còn sống trên bản đồ (null nếu không có hoặc đã bị xóa) */
+    /** Boss còn sống trên bản đồ hiện tại (null nếu không có hoặc đã bị xóa) */
     public Boss getBoss() {
-        for (Monster m : monsters) {
+        for (Monster m : activeEntities.monsters) {
             if (m instanceof Boss boss) {
                 return boss;
             }

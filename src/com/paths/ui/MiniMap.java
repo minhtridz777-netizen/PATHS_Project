@@ -17,6 +17,7 @@ public class MiniMap {
     private final World world;
     private final int x, y, width, height;
     private BufferedImage mapImage;
+    private String cachedMapName;
     private int blink = 0;
 
     public MiniMap(World world, int x, int y, int width) {
@@ -40,7 +41,9 @@ public class MiniMap {
     }
 
     public void draw(Graphics2D g2) {
-        if (mapImage == null) {
+        String currentMap = world.getTileManager().getCurrentMapName();
+        if (mapImage == null || !currentMap.equals(cachedMapName)) {
+            cachedMapName = currentMap;
             buildMapImage();
         }
         blink++;

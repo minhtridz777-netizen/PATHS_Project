@@ -32,7 +32,10 @@ public class Inventory {
         items.remove(item);
     }
 
-    /** Dùng 1 vật phẩm loại type (vd uống 1 Bình máu). Trả về true nếu dùng được */
+    /**
+     * Dùng 1 vật phẩm loại type. Hiện chỉ Bình máu là dùng được (hồi 30 máu).
+     * Trả về false nếu: không có vật phẩm đó, máu đang đầy, hoặc loại này không dùng được.
+     */
     public boolean useItemOfType(ItemType type, Player player) {
         if (type != ItemType.POTION) {
             return false;
