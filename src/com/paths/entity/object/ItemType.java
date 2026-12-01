@@ -5,7 +5,8 @@ public enum ItemType {
     POTION("Bình máu", "Hồi 30 máu. Nhấn H để uống.", true),
     GOLD("Túi vàng", "+10 vàng", false),
     GEM("Ngọc quý", "+50 vàng", false),
-    SWORD("Kiếm sắt", "+5 sức tấn công", true);
+    SWORD("Kiếm sắt", "Sát thương 15, tầm đánh trung bình. Nhấn ENTER để cầm.", true),
+    KNIGHT_SWORD("Kiếm hiệp sĩ", "Sát thương 40, tầm đánh xa. Nhấn ENTER để cầm.", true);
 
     private final String displayName;
     private final String description;

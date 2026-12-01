@@ -56,6 +56,17 @@ public class Camera {
         }
     }
 
+    /** Nhảy thẳng góc nhìn tới mục tiêu ngay lập tức (dùng khi vừa qua Cổng dịch chuyển sang bản đồ khác) */
+    public void snapTo(GameObject target, int mapWidthPx, int mapHeightPx) {
+        if (target == null) {
+            return;
+        }
+        double maxX = Math.max(0, mapWidthPx - screenWidth);
+        double maxY = Math.max(0, mapHeightPx - screenHeight);
+        x = Math.max(0, Math.min(maxX, target.getCenterX() - (screenWidth / 2.0)));
+        y = Math.max(0, Math.min(maxY, target.getCenterY() - (screenHeight / 2.0)));
+    }
+
     /** Kích hoạt hiệu ứng rung màn hình trong số frame nhất định với biên độ pixel */
     public void shake(int frames, int intensity) {
         this.shakeFrames = Math.max(this.shakeFrames, frames);

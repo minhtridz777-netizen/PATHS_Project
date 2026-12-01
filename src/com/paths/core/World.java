@@ -108,7 +108,7 @@ public class World {
         for (int[] p : deepSkeletons) {
             addMonster(new Skeleton(this, tile(p[0]), tile(p[1])));
         }
-        addChest(new Chest(this, tile(35), tile(26), false));
+        addChest(new Chest(this, tile(35), tile(26), Chest.Tier.KNIGHT));
         addMonster(new Boss(this, tile(20), tile(26)));
 
         // Khởi đầu ván chơi ở Map 01

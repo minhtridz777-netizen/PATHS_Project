@@ -39,9 +39,10 @@ public abstract class Monster extends Entity {
     protected final double homeY;
     protected int animCounter = 0; // Tăng mỗi frame, class con dùng để làm hoạt ảnh
     protected boolean walking = false;
+    protected boolean facingLeft = false; // Giữ hướng trái/phải ổn định, không bị giật mặt khi đi chéo
     protected int attackCooldown = 0;
     protected int deathTimer = 0;
-    private BufferedImage[] frames; // Khung hình từ ảnh sưu tầm (null = vẽ bằng hình khối)
+    private BufferedImage[][] spriteGrid; // Lưới khung hình từ ảnh sưu tầm (null = vẽ bằng hình khối)
     private boolean framesLoaded = false;
 
     protected Monster(World world, double x, double y, int width, int height,
@@ -134,33 +135,55 @@ public abstract class Monster extends Entity {
             HealthBar.drawSmall(g2, sx + 6, sy - 8, width - 12, this);
         }
     }
-    /** Số khung hình xếp hàng ngang trong res/monster/<tên loại>.png. Lớp con override nếu ảnh có nhiều khung */
+    /** Số cột khung hình trong res/monster/<tên loại>.png. Mặc định 1 cho an toàn với ảnh tĩnh */
     protected int spriteFrames() {
-        return 4;
+        return 1;
     }
-    /** Có ảnh sưu tầm thì vẽ ảnh (quay trái thì lật ngang), không có thì vẽ hình khối của lớp con */
+
+    /** Số hàng trạng thái trong sprite sheet (ví dụ 3 hàng: Đứng, Đi, Tấn công) */
+    protected int spriteRows() {
+        return 1;
+    }
+
+    /** Chọn hàng hoạt ảnh theo trạng thái hiện tại của quái */
+    protected int selectSpriteRow(int totalRows) {
+        if (totalRows >= 3 && attackCooldown > ATTACK_COOLDOWN - 14) {
+            return 2; // Vừa tung đòn cắn / chém
+        }
+        if (totalRows >= 2 && walking) {
+            return 1; // Đang di chuyển / bật nhảy
+        }
+        return 0;     // Đứng thở tại chỗ
+    }
+
+    /** Có ảnh sưu tầm thì vẽ ảnh (quay trái thì lật ngang mượt mà), không có thì vẽ hình khối của lớp con */
     private void drawLook(Graphics2D g2, int sx, int sy) {
         if (!framesLoaded) {
-            BufferedImage[][] grid = Sprites.grid("/monster/" + getKind().toLowerCase() + ".png", spriteFrames(), 1);
-            frames = grid == null ? null : grid[0];
+            spriteGrid = Sprites.grid("/monster/" + getKind().toLowerCase() + ".png", spriteFrames(), spriteRows());
             framesLoaded = true;
         }
-        if (frames == null) {
+        if (spriteGrid == null) {
             drawBody(g2, sx, sy);
             return;
         }
-        if (isHurt() && animCounter % 4 < 2) {
-            return; // Nhấp nháy khi trúng đòn
+        int row = Math.max(0, Math.min(spriteGrid.length - 1, selectSpriteRow(spriteGrid.length)));
+        BufferedImage[] rowFrames = spriteGrid[row];
+        int pace = walking ? 7 : 12;
+        BufferedImage frame = rowFrames[(animCounter / pace) % rowFrames.length];
+        Sprites.draw(g2, frame, sx, sy, width, height, facingLeft);
+
+        if (!isDead() && isHurt() && animCounter % 4 < 2) {
+            g2.setColor(new Color(255, 255, 255, 120));
+            g2.fillOval(sx + width / 6, sy + height / 8, width * 2 / 3, height * 3 / 4);
         }
-        BufferedImage frame = frames[(animCounter / 10) % frames.length];
-        Sprites.draw(g2, frame, sx, sy, width, height, direction == Direction.LEFT);
     }
+
     /** Thân quái mờ dần + các vòng khói xám nở ra */
     private void drawDeath(Graphics2D g2, int sx, int sy) {
         float t = Math.min(1f, deathTimer / (float) DEATH_FRAMES);
         Composite saved = g2.getComposite();
         g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 1f - t));
-        drawBody(g2, sx, sy);
+        drawLook(g2, sx, sy);
         g2.setComposite(saved);
 
         int alpha = (int) (160 * (1 - t));
@@ -176,9 +199,10 @@ public abstract class Monster extends Entity {
             g2.fillOval(px - s, py - s, s * 2, s * 2);
         }
     }
+
     /**
      * Đi về phía điểm (targetX, targetY) - tọa độ tâm. speedFactor = 1 là tốc độ bình thường.
-     * Các AIState (Patrol, Chase) gọi hàm này. Tự cập nhật hướng nhìn theo trục đi nhiều hơn.
+     * Tự giữ hướng nhìn trái/phải ổn định và tự lách vòng qua góc cây/tường nếu bị chắn đường.
      */
     public void moveToward(double targetX, double targetY, double speedFactor) {
         double dx = targetX - getCenterX();
@@ -188,13 +212,35 @@ public abstract class Monster extends Entity {
             return;
         }
         double step = Math.min(dist, speed * speedFactor);
+        if (dx < -0.35) {
+            facingLeft = true;
+        } else if (dx > 0.35) {
+            facingLeft = false;
+        }
         if (Math.abs(dx) > Math.abs(dy)) {
             direction = dx < 0 ? Direction.LEFT : Direction.RIGHT;
         } else {
             direction = dy < 0 ? Direction.UP : Direction.DOWN;
         }
-        walking = true;
-        moveWithCollision(dx / dist * step, dy / dist * step, world.getCollisionChecker());
+
+        var cc = world.getCollisionChecker();
+        double oldX = x;
+        double oldY = y;
+        moveWithCollision(dx / dist * step, dy / dist * step, cc);
+
+        // Nếu bị góc tường/gốc cây chặn cứng, thử trượt vuông góc về phía gần mục tiêu hơn
+        if (Math.hypot(x - oldX, y - oldY) < step * 0.25 && cc != null) {
+            double perpX = -dy / dist * step;
+            double perpY = dx / dist * step;
+            double d1 = Math.hypot(targetX - (getCenterX() + perpX), targetY - (getCenterY() + perpY));
+            double d2 = Math.hypot(targetX - (getCenterX() - perpX), targetY - (getCenterY() - perpY));
+            double sign = (d1 <= d2) ? 1.0 : -1.0;
+            moveWithCollision(perpX * sign, perpY * sign, cc);
+            if (Math.hypot(x - oldX, y - oldY) < 0.1) {
+                moveWithCollision(-perpX * sign, -perpY * sign, cc);
+            }
+        }
+        walking = Math.hypot(x - oldX, y - oldY) > 0.05;
     }
 
     public double distanceToPlayer() {
@@ -206,7 +252,7 @@ public abstract class Monster extends Entity {
     public Rectangle getBounds() {
         int mx = width / 6;
         int top = height / 3;
-        return new Rectangle((int) x + mx, (int) y + top, width - 2 * mx, height - top - height / 12);
+        return new Rectangle((int) Math.round(x) + mx, (int) Math.round(y) + top, width - 2 * mx, height - top - height / 12);
     }
 
     public boolean isRemovable() {

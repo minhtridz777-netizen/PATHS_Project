@@ -48,7 +48,10 @@ public class MapPortal extends WorldFeature {
         if (cooldown == 0 && entity != null && entity.getBounds().intersects(bounds)) {
             map.switchMap(targetMapPath);
             entity.setPosition(World.tile(spawnCol), World.tile(spawnRow));
-            if (camera != null) camera.shake(12, 4);
+            if (camera != null) {
+                camera.snapTo(entity, map.getMapWidthPx(), map.getMapHeightPx());
+                camera.shake(12, 4);
+            }
         }
     }
 

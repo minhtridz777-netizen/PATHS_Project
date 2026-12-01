@@ -1,0 +1,1 @@
+elder.png (4x1 khung: Gia lang toc rau bac chong gay, nhip tho & chop mat): phat trien tu tile_0100 cua goi "Tiny Dungeon" - Kenney (https://kenney.nl/assets/tiny-dungeon), giay phep CC0 1.0.

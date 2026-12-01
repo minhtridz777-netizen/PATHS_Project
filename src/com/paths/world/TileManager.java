@@ -39,6 +39,7 @@ public class TileManager {
     protected int[][] mapTileNum = new int[mapCols][mapRows];
 
     private final Map<String, BufferedImage> sprites = new HashMap<>();
+    private final Map<Long, BufferedImage> transitionCache = new HashMap<>();
     private int animTick = 0;
 
     private double timeOfDay = 0.28;
@@ -74,7 +75,7 @@ public class TileManager {
                 "sand_0", "sand_1",
                 "tree_0", "tree_1",
                 "tree_tall_0_top", "tree_tall_0_bot",
-                "bridge", "flower",
+                "bridge", "flower", "flower_1", "flower_2",
                 "wall_tl", "wall_t", "wall_tr",
                 "wall_l",  "wall_c", "wall_r",
                 "wall_bl", "wall_b", "wall_br",
@@ -142,6 +143,7 @@ public class TileManager {
     /** Chuyển đổi bản đồ và tái tạo hệ sinh thái cùng danh sách vật thể tương tác. */
     public void switchMap(String filePath) {
         this.currentMapPath = filePath;
+        this.transitionCache.clear();
         loadMap(filePath);
         footprints.clear();
         initEcosystem();
@@ -369,7 +371,19 @@ public class TileManager {
 
     /** Vẽ chi tiết từng ô địa hình theo mã tile và hiệu ứng chuyển tiếp. */
     private void drawTileAt(Graphics2D g2, int type, int col, int row, int screenX, int screenY, int tileSize) {
-        if (type == 1 || type == 3 || type == 4 || type == 5 || type == FLOWER) {
+        if (type == 1) {
+            if (isDungeonMap() || isAdjacentToFloor(col, row)) {
+                BufferedImage floorBase = getSprite("floor_c", null);
+                if (floorBase != null) {
+                    g2.drawImage(floorBase, screenX, screenY, tileSize, tileSize, null);
+                } else {
+                    g2.setColor(getTileColor(6));
+                    g2.fillRect(screenX, screenY, tileSize, tileSize);
+                }
+            } else {
+                drawGrassBase(g2, col, row, screenX, screenY, tileSize);
+            }
+        } else if (type == 3 || type == FLOWER) {
             drawGrassBase(g2, col, row, screenX, screenY, tileSize);
         }
 
@@ -384,7 +398,8 @@ public class TileManager {
                 BufferedImage img = getWallSprite(col, row);
                 if (img != null) {
                     g2.drawImage(img, screenX, screenY, tileSize, tileSize, null);
-                    if (row < mapRows - 1 && getTileType(col, row + 1) != 1) {
+                    int below = getTileType(col, row + 1);
+                    if (row < mapRows - 1 && below != 1 && below != 2 && below != 3) {
                         g2.setColor(new Color(0, 0, 0, 55));
                         g2.fillRect(screenX, screenY + tileSize, tileSize, 7);
                     }
@@ -394,17 +409,7 @@ public class TileManager {
             }
 
             case 2: {
-                if (isPondSurroundedBySand(col, row)) {
-                    drawCleanSandyPond(g2, col, row, screenX, screenY, tileSize);
-                } else {
-                    BufferedImage img = getAutoTileSprite("water", 2, col, row, "water_c");
-                    if (img != null) {
-                        g2.drawImage(img, screenX, screenY, tileSize, tileSize, null);
-                    } else {
-                        g2.setColor(getTileColor(2));
-                        g2.fillRect(screenX, screenY, tileSize, tileSize);
-                    }
-                }
+                drawSeamlessWater(g2, col, row, screenX, screenY, tileSize);
                 drawWaterRipples(g2, col, row, screenX, screenY, tileSize);
                 return;
             }
@@ -430,11 +435,11 @@ public class TileManager {
             }
 
             case 4:
-                drawSmoothDirt(g2, col, row, screenX, screenY, tileSize);
+                drawSeamlessEarth(g2, col, row, screenX, screenY, tileSize, true, hash);
                 return;
 
             case 5:
-                drawSmoothSand(g2, col, row, screenX, screenY, tileSize, hash);
+                drawSeamlessEarth(g2, col, row, screenX, screenY, tileSize, false, hash);
                 return;
 
             case 6: {
@@ -451,11 +456,16 @@ public class TileManager {
                 return;
 
             case FLOWER: {
-                BufferedImage img = sprites.get("flower");
+                String flowerKey = switch (hash % 3) {
+                    case 1 -> "flower_1";
+                    case 2 -> "flower_2";
+                    default -> "flower";
+                };
+                BufferedImage img = getSprite(flowerKey, "flower");
                 if (img != null) {
-                    int sway = (int) Math.round(Math.sin(animTick * 0.05 + col + row) * 1.2);
-                    g2.setColor(new Color(0, 0, 0, 35));
-                    g2.fillOval(screenX + 10, screenY + tileSize - 8, tileSize - 20, 6);
+                    int sway = (int) Math.round(Math.sin(animTick * 0.05 + col + row) * 1.0);
+                    g2.setColor(new Color(0, 0, 0, 28));
+                    g2.fillOval(screenX + 16, screenY + tileSize - 13, 16, 4);
                     g2.drawImage(img, screenX + sway, screenY, tileSize, tileSize, null);
                     return;
                 }
@@ -467,15 +477,14 @@ public class TileManager {
         g2.fillRect(screenX, screenY, tileSize, tileSize);
     }
 
+    private boolean isAdjacentToFloor(int col, int row) {
+        return getTileType(col - 1, row) == FLOOR || getTileType(col + 1, row) == FLOOR
+                || getTileType(col, row - 1) == FLOOR || getTileType(col, row + 1) == FLOOR;
+    }
+
     private void drawBridgeTile(Graphics2D g2, int col, int row, int screenX, int screenY, int tileSize) {
         // Lót dòng sông bên dưới để nước vẫn chảy liền mạch dưới gầm cầu
-        BufferedImage water = getAutoTileSprite("water", 2, col, row, "water_c");
-        if (water != null) {
-            g2.drawImage(water, screenX, screenY, tileSize, tileSize, null);
-        } else {
-            g2.setColor(getTileColor(2));
-            g2.fillRect(screenX, screenY, tileSize, tileSize);
-        }
+        drawSeamlessWater(g2, col, row, screenX, screenY, tileSize);
         drawWaterRipples(g2, col, row, screenX, screenY, tileSize);
 
         BufferedImage bridgeImg = sprites.get("bridge");
@@ -533,99 +542,270 @@ public class TileManager {
         return getAutoTileSprite("wall", 1, col, row, "wall_b");
     }
 
-    /** Kiểm tra ô nước có thuộc hồ bao quanh bởi bãi cát hay không. */
-    private boolean isPondSurroundedBySand(int col, int row) {
-        for (int dc = -1; dc <= 1; dc++) {
-            for (int dr = -1; dr <= 1; dr++) {
-                if (getTileType(col + dc, row + dr) == 5) {
-                    return true;
+    private static final int C_GRASS       = 0xFF84C669;
+    private static final int C_GRASS_LIP   = 0xFF65A556;
+    private static final int C_EARTH       = 0xFFEAA56C;
+    private static final int C_PATH_WEAR   = 0xFFE0965C;
+    private static final int C_PEBBLE_DARK = 0xFFCF8254;
+    private static final int C_PEBBLE_LITE = 0xFFFEC99C;
+    private static final int C_WATER       = 0xFF75E3FF;
+    private static final int C_WATER_DEEP  = 0xFF46C4E4;
+    private static final int C_FOAM        = 0xFFD9F7FF;
+
+    private boolean isGrassGroup(int col, int row) {
+        int t = getTileType(col, row);
+        return t == GRASS || t == TREE || t == FLOWER;
+    }
+
+    private boolean isWaterGroup(int col, int row) {
+        int t = getTileType(col, row);
+        return t == -1 || t == WATER || t == BRIDGE;
+    }
+
+    /**
+     * Ghép gạch 8 hướng chuẩn pixel-art 16x16 cho Đường đất (PATH) và Cát (SAND):
+     * - Đường đất đi qua Cát không bị viền cỏ xanh chặn ngang.
+     * - Đường rộng 1 ô có đủ viền cỏ tự nhiên ở cả hai bên (trái+phải hoặc trên+dưới).
+     * - Mọi góc lồi và góc lõm đều khớp liền mạch đúng mã màu #84C669 / #65A556 của grass_0.png.
+     */
+    private void drawSeamlessEarth(Graphics2D g2, int col, int row, int screenX, int screenY,
+                                   int tileSize, boolean isPath, int hash) {
+        long key = 1_000_000L + (isPath ? 500_000L : 0L) + col * 1000L + row;
+        BufferedImage tile = transitionCache.computeIfAbsent(key, k -> buildEarthTile16(col, row, isPath, hash));
+        g2.drawImage(tile, screenX, screenY, tileSize, tileSize, null);
+    }
+
+    private BufferedImage buildEarthTile16(int col, int row, boolean isPath, int hash) {
+        BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+
+        boolean gT  = isGrassGroup(col, row - 1);
+        boolean gB  = isGrassGroup(col, row + 1);
+        boolean gL  = isGrassGroup(col - 1, row);
+        boolean gR  = isGrassGroup(col + 1, row);
+        boolean gTL = isGrassGroup(col - 1, row - 1);
+        boolean gTR = isGrassGroup(col + 1, row - 1);
+        boolean gBL = isGrassGroup(col - 1, row + 1);
+        boolean gBR = isGrassGroup(col + 1, row + 1);
+
+        boolean sT = getTileType(col, row - 1) == SAND;
+        boolean sB = getTileType(col, row + 1) == SAND;
+        boolean sL = getTileType(col - 1, row) == SAND;
+        boolean sR = getTileType(col + 1, row) == SAND;
+        boolean inSand = isPath && (sT || sB || sL || sR);
+
+        // 1. Nền đất / cát đồng nhất #EAA56C
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                img.setRGB(x, y, C_EARTH);
+            }
+        }
+
+        // Nếu đường đất đi xuyên qua bãi cát làng -> vẽ vệt lối mòn ấm nhẹ có sỏi lát, KHÔNG vẽ cỏ xanh
+        if (inSand) {
+            boolean pT = getTileType(col, row - 1) == PATH || getTileType(col, row - 1) == BRIDGE;
+            boolean pB = getTileType(col, row + 1) == PATH || getTileType(col, row + 1) == BRIDGE;
+            boolean pL = getTileType(col - 1, row) == PATH || getTileType(col - 1, row) == BRIDGE;
+            boolean pR = getTileType(col + 1, row) == PATH || getTileType(col + 1, row) == BRIDGE;
+
+            int x0 = pL ? 0 : 3, x1 = pR ? 15 : 12;
+            int y0 = pT ? 0 : 3, y1 = pB ? 15 : 12;
+            for (int y = 0; y < 16; y++) {
+                for (int x = 0; x < 16; x++) {
+                    boolean inH = (pL || pR) && y >= 4 && y <= 11 && x >= x0 && x <= x1;
+                    boolean inV = (pT || pB) && x >= 4 && x <= 11 && y >= y0 && y <= y1;
+                    boolean inCenter = x >= 4 && x <= 11 && y >= 4 && y <= 11;
+                    if (inH || inV || inCenter) {
+                        img.setRGB(x, y, C_PATH_WEAR);
+                    }
+                }
+            }
+            // Vài viên đá cuội lát đường dọc hai mép lối đi trong làng
+            img.setRGB(5, 5, C_PEBBLE_DARK);
+            img.setRGB(10, 10, C_PEBBLE_DARK);
+            img.setRGB(6, 9, C_PEBBLE_LITE);
+            img.setRGB(9, 6, C_PEBBLE_LITE);
+        } else if (isPath) {
+            // Sỏi tự nhiên trên đường mòn ngoài đồng cỏ
+            int px1 = 4 + (hash % 7), py1 = 4 + ((hash >> 3) % 7);
+            int px2 = 4 + ((hash >> 6) % 7), py2 = 4 + ((hash >> 9) % 7);
+            img.setRGB(px1, py1, C_PEBBLE_DARK);
+            if (px1 + 1 < 13) img.setRGB(px1 + 1, py1, C_PEBBLE_DARK);
+            img.setRGB(px2, py2, C_PEBBLE_LITE);
+        } else if (hash % 3 == 0) {
+            // Hạt cát mịn trên bãi cát (tương tự sand_1.png)
+            int sx1 = 3 + (hash % 9), sy1 = 3 + ((hash >> 4) % 9);
+            int sx2 = 3 + ((hash >> 8) % 9), sy2 = 3 + ((hash >> 12) % 9);
+            img.setRGB(sx1, sy1, C_PEBBLE_LITE);
+            img.setRGB(sx2, sy2, C_PEBBLE_DARK);
+        }
+
+        // 2. Tính mặt nạ cỏ lấn vào từ 4 cạnh & 4 góc (khớp khít 100% tại rìa x=0,15 và y=0,15)
+        boolean[][] grassMask = new boolean[16][16];
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                boolean g = false;
+                if (gT) {
+                    int depth = (x == 3 || x == 4 || x == 8 || x == 9 || x == 12) ? 3 : 2;
+                    if (y < depth) g = true;
+                }
+                if (gB) {
+                    int depth = (x == 2 || x == 6 || x == 7 || x == 11 || x == 12) ? 3 : 2;
+                    if (y >= 16 - depth) g = true;
+                }
+                if (gL) {
+                    int depth = (y == 3 || y == 4 || y == 8 || y == 9 || y == 12) ? 3 : 2;
+                    if (x < depth) g = true;
+                }
+                if (gR) {
+                    int depth = (y == 2 || y == 6 || y == 7 || y == 11 || y == 12) ? 3 : 2;
+                    if (x >= 16 - depth) g = true;
+                }
+                // Bo tròn góc lồi khi 2 cạnh kề nhau cùng giáp cỏ
+                if (gT && gL && (x + y < 5)) g = true;
+                if (gT && gR && ((15 - x) + y < 5)) g = true;
+                if (gB && gL && (x + (15 - y) < 5)) g = true;
+                if (gB && gR && ((15 - x) + (15 - y) < 5)) g = true;
+
+                // Bo góc lõm khi 2 cạnh kề là đất/cát nhưng ô chéo là cỏ
+                if (!gT && !gL && gTL && (x + y < 2)) g = true;
+                if (!gT && !gR && gTR && ((15 - x) + y < 2)) g = true;
+                if (!gB && !gL && gBL && (x + (15 - y) < 2)) g = true;
+                if (!gB && !gR && gBR && ((15 - x) + (15 - y) < 2)) g = true;
+
+                grassMask[x][y] = g;
+            }
+        }
+
+        // 3. Vẽ viền bóng cỏ đậm (#65A556) sát mép cỏ rồi phủ cỏ chính (#84C669)
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                if (grassMask[x][y]) {
+                    img.setRGB(x, y, C_GRASS);
+                } else if ((y > 0 && grassMask[x][y - 1])
+                        || (y < 15 && grassMask[x][y + 1])
+                        || (x > 0 && grassMask[x - 1][y])
+                        || (x < 15 && grassMask[x + 1][y])) {
+                    img.setRGB(x, y, C_GRASS_LIP);
                 }
             }
         }
-        return false;
+        return img;
     }
 
-    /** Vẽ hồ nước có bờ cát ướt và bọt sóng chuyển động theo nhịp. */
-    private void drawCleanSandyPond(Graphics2D g2, int col, int row, int screenX, int screenY, int tileSize) {
-        BufferedImage waterImg = getSprite("water_c", null);
-        if (waterImg != null) {
-            g2.drawImage(waterImg, screenX, screenY, tileSize, tileSize, null);
-        } else {
-            g2.setColor(getTileColor(2));
-            g2.fillRect(screenX, screenY, tileSize, tileSize);
+    /**
+     * Vẽ mặt nước và bờ nước liền mạch trên lưới 16x16 cho cả Sông và Hồ:
+     * - Cạnh giáp Cỏ thì bờ có mép cỏ xanh + đất + bọt trắng.
+     * - Cạnh giáp Cát / Đường đất thì bờ là cát ướt + bọt trắng (không bị dính cỏ xanh hay ô vuông lệch màu).
+     */
+    private void drawSeamlessWater(Graphics2D g2, int col, int row, int screenX, int screenY, int tileSize) {
+        int foamPhase = ((animTick / 18) + (col + row) % 2) % 2;
+        long key = 2_000_000L + foamPhase * 100_000L + col * 1000L + row;
+        BufferedImage tile = transitionCache.computeIfAbsent(key, k -> buildWaterTile16(col, row, foamPhase));
+        g2.drawImage(tile, screenX, screenY, tileSize, tileSize, null);
+    }
+
+    private BufferedImage buildWaterTile16(int col, int row, int foamPhase) {
+        BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage waterBase = getSprite("water_c", null);
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                img.setRGB(x, y, waterBase != null ? waterBase.getRGB(x, y) : C_WATER);
+            }
         }
 
-        boolean topW   = getTileType(col, row - 1) == 2;
-        boolean botW   = getTileType(col, row + 1) == 2;
-        boolean leftW  = getTileType(col - 1, row) == 2;
-        boolean rightW = getTileType(col + 1, row) == 2;
+        boolean lT  = !isWaterGroup(col, row - 1);
+        boolean lB  = !isWaterGroup(col, row + 1);
+        boolean lL  = !isWaterGroup(col - 1, row);
+        boolean lR  = !isWaterGroup(col + 1, row);
+        boolean lTL = !isWaterGroup(col - 1, row - 1);
+        boolean lTR = !isWaterGroup(col + 1, row - 1);
+        boolean lBL = !isWaterGroup(col - 1, row + 1);
+        boolean lBR = !isWaterGroup(col + 1, row + 1);
 
-        int foamPulse = 3 + (int) Math.round(Math.sin(animTick * 0.08 + col * 0.6) * 1.5);
-        Color sandColor = new Color(224, 173, 114);
-        Color wetSand   = new Color(188, 140, 86);
-        Color foam      = new Color(242, 252, 255, 225);
-
-        if (!topW) {
-            g2.setColor(wetSand);
-            g2.fillRect(screenX, screenY, tileSize, 4);
-            g2.setColor(foam);
-            g2.fillRect(screenX, screenY + 4, tileSize, foamPulse);
-        }
-        if (!botW) {
-            g2.setColor(wetSand);
-            g2.fillRect(screenX, screenY + tileSize - 4, tileSize, 4);
-            g2.setColor(foam);
-            g2.fillRect(screenX, screenY + tileSize - 4 - foamPulse, tileSize, foamPulse);
-        }
-        if (!leftW) {
-            g2.setColor(wetSand);
-            g2.fillRect(screenX, screenY, 4, tileSize);
-            g2.setColor(foam);
-            g2.fillRect(screenX + 4, screenY, foamPulse, tileSize);
-        }
-        if (!rightW) {
-            g2.setColor(wetSand);
-            g2.fillRect(screenX + tileSize - 4, screenY, 4, tileSize);
-            g2.setColor(foam);
-            g2.fillRect(screenX + tileSize - 4 - foamPulse, screenY, foamPulse, tileSize);
+        if (!lT && !lB && !lL && !lR && !lTL && !lTR && !lBL && !lBR) {
+            return img;
         }
 
-        int r = 10;
-        g2.setColor(sandColor);
-        if (!topW && !leftW)   g2.fillRect(screenX, screenY, r, r);
-        if (!topW && !rightW)  g2.fillRect(screenX + tileSize - r, screenY, r, r);
-        if (!botW && !leftW)   g2.fillRect(screenX, screenY + tileSize - r, r, r);
-        if (!botW && !rightW)  g2.fillRect(screenX + tileSize - r, screenY + tileSize - r, r, r);
+        boolean gT  = isGrassGroup(col, row - 1);
+        boolean gB  = isGrassGroup(col, row + 1);
+        boolean gL  = isGrassGroup(col - 1, row);
+        boolean gR  = isGrassGroup(col + 1, row);
+        boolean gTL = isGrassGroup(col - 1, row - 1);
+        boolean gTR = isGrassGroup(col + 1, row - 1);
+        boolean gBL = isGrassGroup(col - 1, row + 1);
+        boolean gBR = isGrassGroup(col + 1, row + 1);
 
-        int innerR = 7;
-        if (topW && leftW && getTileType(col - 1, row - 1) != 2) {
-            g2.setColor(wetSand);
-            g2.fillRect(screenX, screenY, innerR, innerR);
-            g2.setColor(foam);
-            g2.fillRect(screenX + innerR, screenY, 3, innerR + 3);
-            g2.fillRect(screenX, screenY + innerR, innerR + 3, 3);
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                int bestDist = 99;
+                boolean grassyBank = false;
+
+                if (lT && y < bestDist) { bestDist = y; grassyBank = gT; }
+                if (lB && (15 - y) < bestDist) { bestDist = 15 - y; grassyBank = gB; }
+                if (lL && x < bestDist) { bestDist = x; grassyBank = gL; }
+                if (lR && (15 - x) < bestDist) { bestDist = 15 - x; grassyBank = gR; }
+
+                // Bo tròn góc lồi của hồ/sông
+                if (lT && lL) {
+                    int cd = (x + y) / 2;
+                    if (cd < bestDist) { bestDist = cd; grassyBank = gT && gL; }
+                }
+                if (lT && lR) {
+                    int cd = ((15 - x) + y) / 2;
+                    if (cd < bestDist) { bestDist = cd; grassyBank = gT && gR; }
+                }
+                if (lB && lL) {
+                    int cd = (x + (15 - y)) / 2;
+                    if (cd < bestDist) { bestDist = cd; grassyBank = gB && gL; }
+                }
+                if (lB && lR) {
+                    int cd = ((15 - x) + (15 - y)) / 2;
+                    if (cd < bestDist) { bestDist = cd; grassyBank = gB && gR; }
+                }
+
+                // Bo góc lõm của bờ hồ
+                if (!lT && !lL && lTL) {
+                    int cd = x + y;
+                    if (cd <= 4 && cd < bestDist + 1) {
+                        bestDist = cd <= 1 ? 0 : (cd == 2 ? 2 : (cd == 3 ? 3 : 4));
+                        grassyBank = gTL;
+                    }
+                }
+                if (!lT && !lR && lTR) {
+                    int cd = (15 - x) + y;
+                    if (cd <= 4 && cd < bestDist + 1) {
+                        bestDist = cd <= 1 ? 0 : (cd == 2 ? 2 : (cd == 3 ? 3 : 4));
+                        grassyBank = gTR;
+                    }
+                }
+                if (!lB && !lL && lBL) {
+                    int cd = x + (15 - y);
+                    if (cd <= 4 && cd < bestDist + 1) {
+                        bestDist = cd <= 1 ? 0 : (cd == 2 ? 2 : (cd == 3 ? 3 : 4));
+                        grassyBank = gBL;
+                    }
+                }
+                if (!lB && !lR && lBR) {
+                    int cd = (15 - x) + (15 - y);
+                    if (cd <= 4 && cd < bestDist + 1) {
+                        bestDist = cd <= 1 ? 0 : (cd == 2 ? 2 : (cd == 3 ? 3 : 4));
+                        grassyBank = gBR;
+                    }
+                }
+
+                int rippleShift = ((x + y + foamPhase) % 3 == 0) ? 1 : 0;
+                if (bestDist <= 1) {
+                    img.setRGB(x, y, grassyBank ? (bestDist == 0 ? C_GRASS : C_GRASS_LIP) : C_EARTH);
+                } else if (bestDist == 2) {
+                    img.setRGB(x, y, grassyBank ? C_EARTH : C_PEBBLE_DARK);
+                } else if (bestDist == 3 || (bestDist == 4 && rippleShift == 1)) {
+                    img.setRGB(x, y, C_FOAM);
+                } else if (bestDist <= 5) {
+                    img.setRGB(x, y, C_WATER_DEEP);
+                }
+            }
         }
-        if (topW && rightW && getTileType(col + 1, row - 1) != 2) {
-            g2.setColor(wetSand);
-            g2.fillRect(screenX + tileSize - innerR, screenY, innerR, innerR);
-            g2.setColor(foam);
-            g2.fillRect(screenX + tileSize - innerR - 3, screenY, 3, innerR + 3);
-            g2.fillRect(screenX + tileSize - innerR - 3, screenY + innerR, innerR + 3, 3);
-        }
-        if (botW && leftW && getTileType(col - 1, row + 1) != 2) {
-            g2.setColor(wetSand);
-            g2.fillRect(screenX, screenY + tileSize - innerR, innerR, innerR);
-            g2.setColor(foam);
-            g2.fillRect(screenX + innerR, screenY + tileSize - innerR - 3, 3, innerR + 3);
-            g2.fillRect(screenX, screenY + tileSize - innerR - 3, innerR + 3, 3);
-        }
-        if (botW && rightW && getTileType(col + 1, row + 1) != 2) {
-            g2.setColor(wetSand);
-            g2.fillRect(screenX + tileSize - innerR, screenY + tileSize - innerR, innerR, innerR);
-            g2.setColor(foam);
-            g2.fillRect(screenX + tileSize - innerR - 3, screenY + tileSize - innerR - 3, 3, innerR + 3);
-            g2.fillRect(screenX + tileSize - innerR - 3, screenY + tileSize - innerR - 3, innerR + 3, 3);
-        }
+        return img;
     }
 
     /** Vẽ gợn sóng lan tròn ngẫu nhiên trên mặt nước. */
@@ -643,8 +823,8 @@ public class TileManager {
     private void drawGrassBase(Graphics2D g2, int col, int row, int screenX, int screenY, int tileSize) {
         int hash = Math.abs((col * 73856093) ^ (row * 19349663)) % 24;
         String key = "grass_0";
-        if (hash >= 19 && hash <= 21) key = "grass_1";
-        else if (hash >= 22) key = "grass_2";
+        if (hash >= 18 && hash <= 22) key = "grass_1";
+        else if (hash == 23) key = "grass_2";
 
         BufferedImage grass = getSprite(key, "grass_0");
         if (grass != null) {
@@ -653,58 +833,6 @@ public class TileManager {
             g2.setColor(getTileColor(0));
             g2.fillRect(screenX, screenY, tileSize, tileSize);
         }
-    }
-
-    /** Vẽ đường đất nối gạch tự động và bo góc giao với cỏ. */
-    private void drawSmoothDirt(Graphics2D g2, int col, int row, int screenX, int screenY, int tileSize) {
-        BufferedImage img = getAutoTileSprite("dirt", 4, col, row, "dirt_c");
-        if (img != null) {
-            g2.drawImage(img, screenX, screenY, tileSize, tileSize, null);
-        } else {
-            g2.setColor(getTileColor(4));
-            g2.fillRect(screenX, screenY, tileSize, tileSize);
-        }
-
-        boolean top   = isSameGroup(col, row - 1, 4);
-        boolean bot   = isSameGroup(col, row + 1, 4);
-        boolean left  = isSameGroup(col - 1, row, 4);
-        boolean right = isSameGroup(col + 1, row, 4);
-
-        g2.setColor(new Color(118, 179, 77));
-        int cSize = 8;
-        if (top && left && !isSameGroup(col - 1, row - 1, 4))   g2.fillRect(screenX, screenY, cSize, cSize);
-        if (top && right && !isSameGroup(col + 1, row - 1, 4))  g2.fillRect(screenX + tileSize - cSize, screenY, cSize, cSize);
-        if (bot && left && !isSameGroup(col - 1, row + 1, 4))   g2.fillRect(screenX, screenY + tileSize - cSize, cSize, cSize);
-        if (bot && right && !isSameGroup(col + 1, row + 1, 4))  g2.fillRect(screenX + tileSize - cSize, screenY + tileSize - cSize, cSize, cSize);
-    }
-
-    /** Vẽ bãi cát và làm mềm ranh giới tiếp giáp với thảm cỏ. */
-    private void drawSmoothSand(Graphics2D g2, int col, int row, int screenX, int screenY, int tileSize, int hash) {
-        BufferedImage sand = getSprite((hash % 4 == 0) ? "sand_1" : "sand_0", "sand_0");
-        if (sand != null) {
-            g2.drawImage(sand, screenX, screenY, tileSize, tileSize, null);
-        } else {
-            g2.setColor(getTileColor(5));
-            g2.fillRect(screenX, screenY, tileSize, tileSize);
-        }
-
-        boolean topG   = getTileType(col, row - 1) == 0;
-        boolean botG   = getTileType(col, row + 1) == 0;
-        boolean leftG  = getTileType(col - 1, row) == 0;
-        boolean rightG = getTileType(col + 1, row) == 0;
-
-        Color grassBlend = new Color(118, 179, 77);
-        g2.setColor(grassBlend);
-        if (topG)  for (int x = 0; x < tileSize; x += 8) g2.fillRect(screenX + x, screenY, 4, 4);
-        if (botG)  for (int x = 4; x < tileSize; x += 8) g2.fillRect(screenX + x, screenY + tileSize - 4, 4, 4);
-        if (leftG) for (int y = 0; y < tileSize; y += 8) g2.fillRect(screenX, screenY + y, 4, 4);
-        if (rightG) for (int y = 4; y < tileSize; y += 8) g2.fillRect(screenX + tileSize - 4, screenY + y, 4, 4);
-
-        int corner = 12;
-        if (topG && leftG)   g2.fillRect(screenX, screenY, corner, corner);
-        if (topG && rightG)  g2.fillRect(screenX + tileSize - corner, screenY, corner, corner);
-        if (botG && leftG)   g2.fillRect(screenX, screenY + tileSize - corner, corner, corner);
-        if (botG && rightG)  g2.fillRect(screenX + tileSize - corner, screenY + tileSize - corner, corner, corner);
     }
 
     /** Phủ lớp màu khí quyển hoàng hôn hoặc ban đêm lên khung hình. */

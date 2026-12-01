@@ -94,7 +94,7 @@ public class MenuState implements GameState {
         g2.fillRect(0, 0, GamePanel.SCREEN_WIDTH, GamePanel.SCREEN_HEIGHT);
 
         ScreenText.centered(g2, "PATHS", ScreenText.TITLE, ScreenText.GOLD, 170);
-        ScreenText.centered(g2, "Phiêu lưu  ·  Sinh tồn  ·  Kho báu", ScreenText.BODY, new Color(220, 224, 232), 205);
+        ScreenText.centered(g2, "Đánh bại boss để dành chiến thắng", ScreenText.BODY, new Color(220, 224, 232), 205);
 
         if (showHelp) {
             drawHelp(g2);

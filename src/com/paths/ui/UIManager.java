@@ -118,6 +118,12 @@ public class UIManager {
             Item item = inv.getItems().get(selectedSlot);
             if (item.getType() == ItemType.POTION) {
                 drinkPotion(player);
+            } else if (item.getType() == ItemType.SWORD) {
+                player.equipSwordTier(1);
+                showMessage("Đang cầm Kiếm sắt (ATK " + player.getAttackPower() + ", tầm " + player.getAttackReach() + ")");
+            } else if (item.getType() == ItemType.KNIGHT_SWORD) {
+                player.equipSwordTier(2);
+                showMessage("Đang cầm Kiếm hiệp sĩ (ATK " + player.getAttackPower() + ", tầm " + player.getAttackReach() + ")");
             } else {
                 showMessage(item.getName() + " là trang bị, đã có tác dụng khi nhặt");
             }
@@ -199,7 +205,7 @@ public class UIManager {
         g2.setColor(new Color(250, 214, 92));
         g2.drawString(String.valueOf(player.getGold()), 40, rowY);
 
-        drawSwordIcon(g2, 100, rowY - 12, player.getAttackPower() > Player.BASE_DAMAGE);
+        drawSwordIcon(g2, 100, rowY - 12, player.getSwordTier());
         g2.setColor(new Color(220, 226, 236));
         g2.drawString("ATK " + player.getAttackPower(), 118, rowY);
 
@@ -367,9 +373,14 @@ public class UIManager {
         g2.fillOval(x + 2, y + 2, 9, 9);
     }
 
-    /** Icon kiếm đang dùng: ảnh Kiếm sắt nếu đã nhặt, không thì kiếm thường. Thiếu ảnh thì vẽ hình khối */
-    private void drawSwordIcon(Graphics2D g2, int x, int y, boolean upgraded) {
-        BufferedImage img = Sprites.image(upgraded ? "/items/sword_iron.png" : "/items/sword_basic.png");
+    /** Icon kiếm đang dùng trên HUD: hiển thị đúng Kiếm ban đầu / Kiếm sắt / Kiếm hiệp sĩ */
+    private void drawSwordIcon(Graphics2D g2, int x, int y, int swordTier) {
+        String path = switch (swordTier) {
+            case 1 -> "/items/sword_iron.png";
+            case 2 -> "/items/sword_knight.png";
+            default -> "/items/sword_basic.png";
+        };
+        BufferedImage img = Sprites.image(path);
         if (img != null) {
             g2.drawImage(img, x - 2, y - 2, 18, 18, null);
             return;

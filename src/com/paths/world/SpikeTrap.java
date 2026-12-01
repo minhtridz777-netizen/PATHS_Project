@@ -2,8 +2,10 @@ package com.paths.world;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 
 import com.paths.core.GamePanel;
+import com.paths.core.Sprites;
 import com.paths.entity.Entity;
 
 /** Bẫy chông hầm ngục: chu kỳ 3 trạng thái (Ẩn -> Cảnh báo rung -> Bật chông). */
@@ -43,6 +45,13 @@ public class SpikeTrap extends WorldFeature {
         int sx = worldX - camera.getX();
         int sy = worldY - camera.getY();
         int size = GamePanel.TILE_SIZE;
+
+        BufferedImage[][] grid = Sprites.grid("/tiles/trap_spikes.png", 3, 1);
+        if (grid != null) {
+            int col = active ? 2 : (warning ? ((cycleTick % 10 < 5) ? 1 : 0) : 0);
+            g2.drawImage(grid[0][col], sx, sy, size, size, null);
+            return;
+        }
 
         g2.setColor(new Color(45, 45, 55));
         g2.fillRect(sx + 6, sy + 6, size - 12, size - 12);

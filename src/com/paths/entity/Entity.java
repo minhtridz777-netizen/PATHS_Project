@@ -70,13 +70,59 @@ public abstract class Entity extends GameObject implements IDamageable {
         knockY = dy / len * force;
     }
 
+    private static final int CORNER_SLIDE_MAX = 14; // Trượt bo góc tối đa 14px khi đi vướng nhẹ mép tường/cửa
+
     /**
      * Di chuyển thêm (dx, dy) nhưng không đi xuyên tường.
      * Xử lý riêng trục X và trục Y nên khi đi chéo vào tường vẫn trượt dọc tường được.
+     * Nếu chỉ đi 1 trục mà vướng nhẹ mép góc tường (lối đi 1 ô), tự lách nhẹ vào khe trống (Corner Sliding).
      */
     protected void moveWithCollision(double dx, double dy, CollisionChecker cc) {
+        double beforeX = x;
+        double beforeY = y;
         moveAxis(dx, true, cc);
         moveAxis(dy, false, cc);
+
+        if (cc == null) {
+            return;
+        }
+        // Corner sliding khi người chơi / thực thể đi thẳng 1 trục và sượt nhẹ góc tường
+        if (Math.abs(dx) > 0.1 && Math.abs(dy) < 0.01 && Math.abs(x - beforeX) < 0.01) {
+            slideAroundCorner(dx, true, cc);
+        } else if (Math.abs(dy) > 0.1 && Math.abs(dx) < 0.01 && Math.abs(y - beforeY) < 0.01) {
+            slideAroundCorner(dy, false, cc);
+        }
+    }
+
+    /** Thử tìm khe trống lân cận vuông góc với hướng đi để lách mượt qua góc tường / cửa hẹp */
+    private void slideAroundCorner(double mainMove, boolean movingHoriz, CollisionChecker cc) {
+        double probeStep = Math.signum(mainMove) * Math.min(2.0, Math.abs(mainMove));
+        double nudge = Math.min(2.0, Math.max(1.0, speed * 0.5));
+
+        for (int offset = 2; offset <= CORNER_SLIDE_MAX; offset += 2) {
+            for (int sign : new int[]{-1, 1}) {
+                double shift = sign * offset;
+                boolean canShift = movingHoriz ? cc.canMove(this, 0, shift) : cc.canMove(this, shift, 0);
+                if (!canShift) {
+                    continue;
+                }
+                double savedX = x, savedY = y;
+                if (movingHoriz) {
+                    y += shift;
+                } else {
+                    x += shift;
+                }
+                boolean openAhead = movingHoriz ? cc.canMove(this, probeStep, 0) : cc.canMove(this, 0, probeStep);
+                x = savedX;
+                y = savedY;
+
+                if (openAhead) {
+                    moveAxis(sign * nudge, !movingHoriz, cc);
+                    moveAxis(probeStep, movingHoriz, cc);
+                    return;
+                }
+            }
+        }
     }
 
     private void moveAxis(double amount, boolean horizontal, CollisionChecker cc) {

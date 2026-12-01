@@ -1,0 +1,2 @@
+Bo tile dia hinh auto-tile 16x16 (grass, dirt, sand, water, wall, floor, tree, flower) cung trap_spikes.png (tu tile_0041) va fountain_anim.png (tu tile_0032):
+Phat trien tu goi "Tiny Dungeon" / pixel tileset CC0 - Kenney (https://kenney.nl/assets/tiny-dungeon), giay phep CC0 1.0.
