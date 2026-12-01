@@ -33,6 +33,20 @@ public class PlayerAnimator {
     private static final double SWORD_IMAGE_ANGLE = -3 * Math.PI / 4;
     private static final Map<BufferedImage, double[]> SWORD_GRIPS = new HashMap<>();
 
+    // Ảnh sưu tầm (tùy chọn): res/player/player.png là lưới SHEET_COLS x SHEET_ROWS khung hình.
+    // Sửa các số dưới đây cho khớp với ảnh bạn tải về.
+    private static final String SHEET_PATH = "/player/player.png";
+    private static final int SHEET_COLS = 4;
+    private static final int SHEET_ROWS = 4;
+    private static final int ROW_DOWN = 0;
+    private static final int ROW_LEFT = 1;
+    private static final int ROW_RIGHT = 2;
+    private static final int ROW_UP = 3;
+    private static final int IDLE_COL = 0; // Cột của khung đứng yên
+
+    private final BufferedImage[][] sheet = Sprites.grid(SHEET_PATH, SHEET_COLS, SHEET_ROWS);
+    private boolean moving = false;
+
     private static final Color SKIN = new Color(242, 199, 154);
     private static final Color HAIR = new Color(92, 58, 30);
     private static final Color TUNIC = new Color(58, 143, 92);
@@ -52,7 +66,6 @@ public class PlayerAnimator {
     private int idleCounter = 0;
     private int idleFrame = 0;
     private int deathTicks = 0;
-    private boolean moving = false;
     private Direction facing = Direction.RIGHT; // Sprite chỉ có trái/phải: đi lên/xuống thì giữ hướng cũ
 
     private Graphics2D g2;
@@ -158,6 +171,10 @@ public class PlayerAnimator {
     }
 
     private void drawBody(Direction dir, int step, int bob) {
+        if (sheet != null) {
+            drawSprite(dir);
+            return;
+        }
         g2.setColor(SHADOW);
         g2.fillOval(ox + (int) (3 * unit), oy + (int) (13.5 * unit), (int) (10 * unit), (int) (3 * unit));
 
@@ -176,6 +193,21 @@ public class PlayerAnimator {
             fill(SKIN, 12, 8 + bob + Math.max(0, step), 1, 3);
         }
         drawHead(dir, bob);
+    }
+
+    /** Vẽ 1 khung hình từ ảnh sưu tầm: hàng theo hướng nhìn, cột theo khung đi bộ */
+    private void drawSprite(Direction dir) {
+        int row = switch (dir) {
+            case DOWN -> ROW_DOWN;
+            case LEFT -> ROW_LEFT;
+            case RIGHT -> ROW_RIGHT;
+            case UP -> ROW_UP;
+        };
+        int col = moving ? walkFrame % SHEET_COLS : IDLE_COL;
+        int size = (int) Math.round(unit * 16);
+        g2.setColor(SHADOW);
+        g2.fillOval(ox + (int) (3 * unit), oy + (int) (13.5 * unit), (int) (10 * unit), (int) (3 * unit));
+        g2.drawImage(sheet[row][col], ox, oy, size, size, null);
     }
 
     private void drawHead(Direction dir, int bob) {

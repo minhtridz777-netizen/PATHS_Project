@@ -19,10 +19,13 @@ public class Quest {
     }
 
     public void addProgress(int amount) {
+        if (!isCompleted()) {
+            progress = Math.min(targetAmount, progress + amount);
+        }
     }
 
     public boolean isCompleted() {
-        return false;
+        return progress >= targetAmount;
     }
 
     public String getId() { return id; }
