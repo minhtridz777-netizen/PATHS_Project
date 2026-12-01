@@ -6,7 +6,9 @@ import com.paths.entity.object.LootTable;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
-
+import java.awt.image.BufferedImage;
+import com.paths.core.Sound;
+import com.paths.core.Sprites;
 import com.paths.core.GamePanel;
 import com.paths.core.World;
 import com.paths.entity.Direction;
@@ -39,7 +41,8 @@ public abstract class Monster extends Entity {
     protected boolean walking = false;
     protected int attackCooldown = 0;
     protected int deathTimer = 0;
-
+    private BufferedImage[] frames; // Khung hình từ ảnh sưu tầm (null = vẽ bằng hình khối)
+    private boolean framesLoaded = false;
 
     protected Monster(World world, double x, double y, int width, int height,
                       int maxHp, int speed, int contactDamage) {
@@ -90,10 +93,16 @@ public abstract class Monster extends Entity {
         }
         attackCooldown = ATTACK_COOLDOWN;
     }
+    @Override
+    public void takeDamage(int amount) {
+        super.takeDamage(amount);
+        Sound.play("hit");
+    }
     /** Entity gọi hàm này đúng 1 lần khi máu về 0 */
     /** Entity gọi hàm này đúng 1 lần khi máu về 0 */
     @Override
     protected void onDeath() {
+        Sound.play("die");
         world.onMonsterKilled(this);
         dropLoot();
     }
@@ -118,11 +127,33 @@ public abstract class Monster extends Entity {
         }
         g2.setColor(new Color(0, 0, 0, 70)); // Bóng
         g2.fillOval(sx + width / 6, sy + height * 13 / 16, width * 2 / 3, height / 6);
-        drawBody(g2, sx, sy);
+        drawLook(g2, sx, sy);
+
 
         if (currentHp < maxHp) {
             HealthBar.drawSmall(g2, sx + 6, sy - 8, width - 12, this);
         }
+    }
+    /** Số khung hình xếp hàng ngang trong res/monster/<tên loại>.png. Lớp con override nếu ảnh có nhiều khung */
+    protected int spriteFrames() {
+        return 4;
+    }
+    /** Có ảnh sưu tầm thì vẽ ảnh (quay trái thì lật ngang), không có thì vẽ hình khối của lớp con */
+    private void drawLook(Graphics2D g2, int sx, int sy) {
+        if (!framesLoaded) {
+            BufferedImage[][] grid = Sprites.grid("/monster/" + getKind().toLowerCase() + ".png", spriteFrames(), 1);
+            frames = grid == null ? null : grid[0];
+            framesLoaded = true;
+        }
+        if (frames == null) {
+            drawBody(g2, sx, sy);
+            return;
+        }
+        if (isHurt() && animCounter % 4 < 2) {
+            return; // Nhấp nháy khi trúng đòn
+        }
+        BufferedImage frame = frames[(animCounter / 10) % frames.length];
+        Sprites.draw(g2, frame, sx, sy, width, height, direction == Direction.LEFT);
     }
     /** Thân quái mờ dần + các vòng khói xám nở ra */
     private void drawDeath(Graphics2D g2, int sx, int sy) {

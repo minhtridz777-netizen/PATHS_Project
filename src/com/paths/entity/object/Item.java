@@ -12,7 +12,9 @@ import com.paths.interfaces.IInteractable;
 import com.paths.inventory.Inventory;
 import com.paths.ui.UIManager;
 import com.paths.world.Camera;
-
+import java.awt.image.BufferedImage;
+import com.paths.core.Sound;
+import com.paths.core.Sprites;
 /** Dev 4. Vật phẩm trên bản đồ, chạm vào là nhặt. drawIcon() cũng được dùng để vẽ trong túi đồ. */
 public class Item extends GameObject implements IInteractable {
 
@@ -59,11 +61,16 @@ public class Item extends GameObject implements IInteractable {
 
     /** Vẽ biểu tượng pixel-art trên lưới 16x16 tại (x, y), cỡ size x size */
     public void drawIcon(Graphics2D g2, int x, int y, int size) {
+        BufferedImage img = Sprites.image("/items/" + type.name().toLowerCase() + ".png"); // vd /items/potion.png
+        if (img != null) {
+            g2.drawImage(img, x, y, size, size, null);
+            return;
+        }
         double u = size / 16.0;
         if (type == ItemType.SWORD) {
-            BufferedImage img = Sprites.image("/items/sword_iron.png");
-            if (img != null) {
-                g2.drawImage(img, x, y, size, size, null);
+            BufferedImage img1 = Sprites.image("/items/sword_iron.png");
+            if (img1 != null) {
+                g2.drawImage(img1, x, y, size, size, null);
                 return;
             }
         }
@@ -147,6 +154,7 @@ public class Item extends GameObject implements IInteractable {
             }
         }
         pickedUp = true;
+        Sound.play("pickup");
     }
 
     @Override
