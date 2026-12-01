@@ -49,6 +49,7 @@ public class MenuState implements GameState {
 
     @Override
     public void onEnter() {
+        Sound.stopMusic();
         selected = 0;
         showHelp = false;
     }

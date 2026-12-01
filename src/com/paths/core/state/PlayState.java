@@ -48,7 +48,6 @@ public class PlayState implements GameState {
             world.spawnLevel();
             helpTimer = HELP_FRAMES;
         }
-        Sound.stopMusic();
     }
 
     @Override

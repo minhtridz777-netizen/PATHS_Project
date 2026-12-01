@@ -4,12 +4,14 @@ import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 import java.awt.Stroke;
 import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.List;
 
 import com.paths.core.GamePanel;
+import com.paths.core.Sprites;
 import com.paths.core.KeyHandler;
 import com.paths.core.World;
 import com.paths.entity.monster.Boss;
@@ -168,7 +170,7 @@ public class UIManager {
         g2.setColor(new Color(250, 214, 92));
         g2.drawString(String.valueOf(player.getGold()), 40, rowY);
 
-        drawSwordIcon(g2, 100, rowY - 12);
+        drawSwordIcon(g2, 100, rowY - 12, player.getAttackPower() > Player.BASE_DAMAGE);
         g2.setColor(new Color(220, 226, 236));
         g2.drawString("ATK " + player.getAttackPower(), 118, rowY);
 
@@ -321,7 +323,13 @@ public class UIManager {
         g2.fillOval(x + 2, y + 2, 9, 9);
     }
 
-    private void drawSwordIcon(Graphics2D g2, int x, int y) {
+    /** Icon kiếm đang dùng: ảnh Kiếm sắt nếu đã nhặt, không thì kiếm thường. Thiếu ảnh thì vẽ hình khối */
+    private void drawSwordIcon(Graphics2D g2, int x, int y, boolean upgraded) {
+        BufferedImage img = Sprites.image(upgraded ? "/items/sword_iron.png" : "/items/sword_basic.png");
+        if (img != null) {
+            g2.drawImage(img, x - 2, y - 2, 18, 18, null);
+            return;
+        }
         g2.setColor(new Color(200, 210, 224));
         g2.fillRect(x + 6, y, 3, 10);
         g2.setColor(new Color(150, 100, 50));
