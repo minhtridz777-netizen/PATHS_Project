@@ -11,6 +11,7 @@ import com.paths.core.World;
 import com.paths.entity.monster.Boss;
 import com.paths.entity.object.ItemType;
 import com.paths.entity.player.Player;
+import com.paths.core.Sound;
 
 /**
  * Dev 5. Toàn bộ giao diện trên màn hình (HUD), vẽ theo tọa độ màn hình cố định.
