@@ -24,6 +24,16 @@ public class TileManager {
 
     private static final Font STORY_FONT = new Font("SansSerif", Font.BOLD, 13);
 
+    public static final int GRASS = 0;
+    public static final int WALL = 1;
+    public static final int WATER = 2;
+    public static final int TREE = 3;
+    public static final int PATH = 4;
+    public static final int SAND = 5;
+    public static final int FLOOR = 6;
+    public static final int BRIDGE = 7;
+    public static final int FLOWER = 8;
+
     protected int mapCols = 40;
     protected int mapRows = 30;
     protected int[][] mapTileNum = new int[mapCols][mapRows];
@@ -64,7 +74,7 @@ public class TileManager {
                 "sand_0", "sand_1",
                 "tree_0", "tree_1",
                 "tree_tall_0_top", "tree_tall_0_bot",
-                "flower",
+                "bridge", "flower",
                 "wall_tl", "wall_t", "wall_tr",
                 "wall_l",  "wall_c", "wall_r",
                 "wall_bl", "wall_b", "wall_br",
@@ -168,28 +178,33 @@ public class TileManager {
     private void initFeaturesForCurrentMap() {
         features.clear();
         if (isDungeonMap()) {
-            features.add(new StorySign(4, 3, "CHƯƠNG II: TẦNG SÂU HẦM MỘ - Tìm Suối Nguồn ở trung tâm và vượt qua hành lang bẫy chông!"));
-            features.add(new MapPortal(3, 3, "/maps/map01.txt", 34, 24));
-            features.add(new WallTorch(5, 2));
+            // Map 02: Tầng Sâu Hầm Ngục — cổng quay về Map 01, trạm suối hồi sức giữa mê cung, đuốc và bẫy canh cửa
+            features.add(new MapPortal(2, 2, "/maps/map01.txt", 28, 27));
+            features.add(new WallTorch(5, 1));
             features.add(new WallTorch(15, 7));
-            features.add(new WallTorch(25, 14));
-            features.add(new WallTorch(35, 25));
+            features.add(new WallTorch(17, 14));
+            features.add(new WallTorch(23, 14));
+            features.add(new WallTorch(15, 25));
+            features.add(new WallTorch(26, 25));
             features.add(new HealingFountain(20, 14));
 
-            features.add(new SpikeTrap(11, 7, 0));
-            features.add(new SpikeTrap(13, 7, 60));
-            features.add(new SpikeTrap(18, 14, 30));
-            features.add(new SpikeTrap(28, 22, 90));
+            features.add(new SpikeTrap(7, 6, 0));
+            features.add(new SpikeTrap(7, 7, 90));
+            features.add(new SpikeTrap(12, 13, 30));
+            features.add(new SpikeTrap(25, 13, 120));
+            features.add(new SpikeTrap(16, 24, 0));
+            features.add(new SpikeTrap(24, 24, 90));
         } else {
-            features.add(new StorySign(7, 6, "CHƯƠNG I: THUNG LŨNG KHỞI ĐẦU - Theo đường mòn phía Đông để tới Đền Thờ Cổ."));
-            features.add(new StorySign(19, 12, "CẢNH BÁO: Phía trước là Sảnh Đền Thờ! Hãy ghé Suối Nguồn phía Nam hồi phục trước."));
-            features.add(new HealingFountain(12, 19)); // Nằm giữa sân cát có vòng hoa bao quanh
-            features.add(new WallTorch(23, 10));
-            features.add(new WallTorch(34, 10));
-            features.add(new WallTorch(33, 22));
-            features.add(new SpikeTrap(27, 13, 0));
-            features.add(new SpikeTrap(29, 13, 60));
-            features.add(new MapPortal(35, 24, "/maps/map02.txt", 4, 3));
+            // Map 01 (bản gốc): Suối hồi phục trước cửa hầm + Đuốc tường + Bẫy chông + Cổng xuống Tầng Sâu (Map 02)
+            features.add(new HealingFountain(29, 15));
+            features.add(new WallTorch(29, 18));
+            features.add(new WallTorch(34, 18));
+            features.add(new WallTorch(26, 23));
+            features.add(new WallTorch(36, 23));
+            features.add(new SpikeTrap(31, 18, 0));
+            features.add(new SpikeTrap(32, 18, 90));
+            features.add(new SpikeTrap(28, 26, 45));
+            features.add(new MapPortal(26, 27, "/maps/map02.txt", 4, 2));
         }
     }
 
@@ -208,7 +223,7 @@ public class TileManager {
                         fishes.add(new KoiFish(col * tileSize + 24, row * tileSize + 24));
                     }
                 }
-                if (type == 7 && butterflies.size() < 12) {
+                if (type == FLOWER && butterflies.size() < 12) {
                     butterflies.add(new Butterfly(col * tileSize + 24, row * tileSize + 24, (col + row) % 2 == 0));
                 }
             }
@@ -354,7 +369,7 @@ public class TileManager {
 
     /** Vẽ chi tiết từng ô địa hình theo mã tile và hiệu ứng chuyển tiếp. */
     private void drawTileAt(Graphics2D g2, int type, int col, int row, int screenX, int screenY, int tileSize) {
-        if (type == 1 || type == 3 || type == 4 || type == 5 || type == 7) {
+        if (type == 1 || type == 3 || type == 4 || type == 5 || type == FLOWER) {
             drawGrassBase(g2, col, row, screenX, screenY, tileSize);
         }
 
@@ -431,7 +446,11 @@ public class TileManager {
                 break;
             }
 
-            case 7: {
+            case BRIDGE:
+                drawBridgeTile(g2, col, row, screenX, screenY, tileSize);
+                return;
+
+            case FLOWER: {
                 BufferedImage img = sprites.get("flower");
                 if (img != null) {
                     int sway = (int) Math.round(Math.sin(animTick * 0.05 + col + row) * 1.2);
@@ -448,6 +467,64 @@ public class TileManager {
         g2.fillRect(screenX, screenY, tileSize, tileSize);
     }
 
+    private void drawBridgeTile(Graphics2D g2, int col, int row, int screenX, int screenY, int tileSize) {
+        // Lót dòng sông bên dưới để nước vẫn chảy liền mạch dưới gầm cầu
+        BufferedImage water = getAutoTileSprite("water", 2, col, row, "water_c");
+        if (water != null) {
+            g2.drawImage(water, screenX, screenY, tileSize, tileSize, null);
+        } else {
+            g2.setColor(getTileColor(2));
+            g2.fillRect(screenX, screenY, tileSize, tileSize);
+        }
+        drawWaterRipples(g2, col, row, screenX, screenY, tileSize);
+
+        BufferedImage bridgeImg = sprites.get("bridge");
+        if (bridgeImg != null) {
+            g2.drawImage(bridgeImg, screenX, screenY, tileSize, tileSize, null);
+            return;
+        }
+
+        boolean topEdge = getTileType(col, row - 1) != BRIDGE;
+        boolean botEdge = getTileType(col, row + 1) != BRIDGE;
+        int topPad = topEdge ? 5 : 0;
+        int botPad = botEdge ? 5 : 0;
+
+        // Bóng gầm cầu xuống mặt nước
+        if (botEdge) {
+            g2.setColor(new Color(0, 0, 0, 65));
+            g2.fillRect(screenX, screenY + tileSize - 5, tileSize, 5);
+        }
+
+        // Mặt cầu lát ván gỗ dọc
+        g2.setColor(new Color(162, 114, 64));
+        g2.fillRect(screenX, screenY + topPad, tileSize, tileSize - topPad - botPad);
+
+        g2.setColor(new Color(116, 78, 42));
+        for (int px = 10; px < tileSize; px += 12) {
+            g2.fillRect(screenX + px, screenY + topPad, 2, tileSize - topPad - botPad);
+        }
+
+        // Tay vịn lan can và cọc gỗ ở mép trên / mép dưới cầu
+        if (topEdge) {
+            g2.setColor(new Color(102, 66, 36));
+            g2.fillRect(screenX, screenY + 2, tileSize, 4);
+            g2.setColor(new Color(192, 142, 86));
+            g2.fillRect(screenX, screenY + 1, tileSize, 2);
+            g2.setColor(new Color(86, 54, 28));
+            g2.fillRect(screenX + 3, screenY, 5, 7);
+            g2.fillRect(screenX + tileSize - 8, screenY, 5, 7);
+        }
+        if (botEdge) {
+            g2.setColor(new Color(102, 66, 36));
+            g2.fillRect(screenX, screenY + tileSize - 7, tileSize, 4);
+            g2.setColor(new Color(192, 142, 86));
+            g2.fillRect(screenX, screenY + tileSize - 8, tileSize, 2);
+            g2.setColor(new Color(86, 54, 28));
+            g2.fillRect(screenX + 3, screenY + tileSize - 9, 5, 7);
+            g2.fillRect(screenX + tileSize - 8, screenY + tileSize - 9, 5, 7);
+        }
+    }
+
     /** Chọn sprite tường phù hợp theo vị trí biên hoặc auto-tiling. */
     private BufferedImage getWallSprite(int col, int row) {
         if (col == 0 || col == mapCols - 1) {
@@ -458,8 +535,8 @@ public class TileManager {
 
     /** Kiểm tra ô nước có thuộc hồ bao quanh bởi bãi cát hay không. */
     private boolean isPondSurroundedBySand(int col, int row) {
-        for (int dc = -2; dc <= 2; dc++) {
-            for (int dr = -2; dr <= 2; dr++) {
+        for (int dc = -1; dc <= 1; dc++) {
+            for (int dr = -1; dr <= 1; dr++) {
                 if (getTileType(col + dc, row + dr) == 5) {
                     return true;
                 }
@@ -670,16 +747,29 @@ public class TileManager {
         if (col < 0 || col >= mapCols || row < 0 || row >= mapRows) {
             return true;
         }
-        return mapTileNum[col][row] == targetType;
+        int t = mapTileNum[col][row];
+        if (targetType == WATER && t == BRIDGE) {
+            return true;
+        }
+        if (targetType == PATH && t == BRIDGE) {
+            return true;
+        }
+        return t == targetType;
     }
 
     /** Xác định phần ngọn của cây cao 2 tầng (không chặn va chạm để tạo chiều sâu). */
     private boolean isTallTreeTop(int col, int row) {
+        if (col <= 0 || col >= mapCols - 1 || row <= 0 || row >= mapRows - 2) {
+            return false;
+        }
         return getTileType(col, row) == 3 && getTileType(col, row + 1) == 3 && getTileType(col, row - 1) != 3;
     }
 
     /** Xác định phần gốc của cây cao 2 tầng. */
     private boolean isTallTreeBot(int col, int row) {
+        if (col <= 0 || col >= mapCols - 1 || row <= 1 || row >= mapRows - 1) {
+            return false;
+        }
         return getTileType(col, row) == 3 && isTallTreeTop(col, row - 1);
     }
 
@@ -689,10 +779,7 @@ public class TileManager {
             return true;
         }
         int type = mapTileNum[col][row];
-        if (type == 3 && isTallTreeTop(col, row)) {
-            return false;
-        }
-        return type == 1 || type == 2 || type == 3;
+        return type == WALL || type == WATER || type == TREE;
     }
 
     /** Trả về mã loại địa hình tại tọa độ lưới (col, row). */
@@ -713,7 +800,8 @@ public class TileManager {
             case 4:  return "Đường đất";
             case 5:  return "Cát";
             case 6:  return "Sàn hầm ngục";
-            case 7:  return "Hoa";
+            case 7:  return "Cầu gỗ";
+            case 8:  return "Hoa";
             default: return "Ngoài biên";
         }
     }
@@ -721,15 +809,15 @@ public class TileManager {
     /** Trả về màu đại diện của từng loại địa hình (dùng cho Minimap hoặc dự phòng). */
     public Color getTileColor(int type) {
         switch (type) {
-            case 0:  return new Color(70, 120, 70);
-            case 1:  return new Color(100, 100, 110);
-            case 2:  return new Color(50, 130, 210);
-            case 3:  return new Color(30, 90, 40);
-            case 4:  return new Color(150, 110, 70);
-            case 5:  return new Color(220, 200, 130);
-            case 6:  return new Color(80, 80, 90);
-            case 7:  return new Color(220, 90, 130);
-            default: return new Color(70, 120, 70);
+            case 0, 8: return new Color(90, 154, 74);
+            case 1:    return new Color(100, 100, 110);
+            case 2:    return new Color(50, 130, 210);
+            case 3:    return new Color(36, 92, 48);
+            case 4:    return new Color(176, 138, 90);
+            case 5:    return new Color(226, 207, 143);
+            case 6:    return new Color(80, 80, 90);
+            case 7:    return new Color(154, 107, 60);
+            default:   return new Color(90, 154, 74);
         }
     }
 

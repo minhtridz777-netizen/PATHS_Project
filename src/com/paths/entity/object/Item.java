@@ -2,6 +2,9 @@ package com.paths.entity.object;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+
+import com.paths.core.Sprites;
 
 import com.paths.entity.GameObject;
 import com.paths.entity.player.Player;
@@ -57,6 +60,13 @@ public class Item extends GameObject implements IInteractable {
     /** Vẽ biểu tượng pixel-art trên lưới 16x16 tại (x, y), cỡ size x size */
     public void drawIcon(Graphics2D g2, int x, int y, int size) {
         double u = size / 16.0;
+        if (type == ItemType.SWORD) {
+            BufferedImage img = Sprites.image("/items/sword_iron.png");
+            if (img != null) {
+                g2.drawImage(img, x, y, size, size, null);
+                return;
+            }
+        }
         switch (type) {
             case POTION -> {
                 px(g2, x, y, u, new Color(120, 80, 50), 6, 1, 4, 2);     // nút bần
