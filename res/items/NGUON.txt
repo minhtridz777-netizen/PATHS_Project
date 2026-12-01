@@ -1,0 +1,4 @@
+chest_closed.png, chest_half.png, chest_open.png & bo ruong vang chest_gold_*.png: tu tile_0089, tile_0090, tile_0091.
+potion.png & potion_anim.png: tu tile_0115.
+sword_basic.png, sword_iron.png, sword_knight.png, gold.png, gold_anim.png, gem.png, gem_anim.png: phat trien theo bang mau & vien tile_0104..0107, tile_0130.
+Nguon goc: goi "Tiny Dungeon" - Kenney (https://kenney.nl/assets/tiny-dungeon), giay phep CC0 1.0.

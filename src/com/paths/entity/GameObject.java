@@ -35,7 +35,7 @@ public abstract class GameObject {
      * Class con có thể override để thu nhỏ (vd Player chỉ lấy phần thân, cảm giác va chạm tự nhiên hơn).
      */
     public Rectangle getBounds() {
-        return new Rectangle((int) x, (int) y, width, height);
+        return new Rectangle((int) Math.round(x), (int) Math.round(y), width, height);
     }
 
     /** Vị trí trên màn hình = vị trí thế giới - vị trí camera */

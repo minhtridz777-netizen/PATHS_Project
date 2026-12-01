@@ -2,8 +2,10 @@ package com.paths.world;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 
 import com.paths.core.GamePanel;
+import com.paths.core.Sprites;
 import com.paths.entity.Entity;
 
 /** Bệ đá cổ hồi phục: tỏa hào quang xanh ngọc và hồi máu cho nhân vật đứng gần. */
@@ -32,6 +34,15 @@ public class HealingFountain extends WorldFeature {
         int pulse = (int) Math.round(Math.sin(tick * 0.08) * 4);
         g2.setColor(new Color(60, 235, 180, 55));
         g2.fillOval(sx - 6 - pulse, sy - 6 - pulse, size + 12 + pulse * 2, size + 12 + pulse * 2);
+
+        BufferedImage[][] grid = Sprites.grid("/tiles/fountain_anim.png", 4, 1);
+        if (grid != null) {
+            g2.drawImage(grid[0][(tick / 10) % 4], sx, sy, size, size, null);
+            int lift = (tick % 36);
+            g2.setColor(new Color(170, 255, 230, Math.max(0, 220 - lift * 6)));
+            g2.fillRect(sx + 22, sy + 18 - lift / 2, 4, 4);
+            return;
+        }
 
         // Bệ đá cổ ở giữa
         g2.setColor(new Color(110, 125, 135));

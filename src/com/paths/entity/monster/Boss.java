@@ -75,6 +75,40 @@ public class Boss extends Monster {
     }
 
     @Override
+    protected int spriteFrames() {
+        return 4;
+    }
+
+    @Override
+    protected int spriteRows() {
+        return 6;
+    }
+
+    @Override
+    protected int selectSpriteRow(int totalRows) {
+        if (totalRows >= 6) {
+            int base = (phase == 2) ? 3 : 0;
+            if (skill == Skill.WINDUP) {
+                return base + 1;
+            }
+            if (skill == Skill.CHARGING) {
+                return base + 2;
+            }
+            return base;
+        }
+        if (totalRows < 4) {
+            return 0;
+        }
+        if (skill == Skill.WINDUP) {
+            return 1;
+        }
+        if (skill == Skill.CHARGING) {
+            return 2;
+        }
+        return phase == 2 ? 3 : 0;
+    }
+
+    @Override
     public void update() {
         if (alive && skill != Skill.NONE) {
             // Đang tung chiêu: tự xử lý, không chạy AI rượt đuổi của Monster
@@ -113,20 +147,30 @@ public class Boss extends Monster {
 
     private void updateSkill() {
         skillFrame++;
-        if (skill == Skill.WINDUP && skillFrame >= WINDUP_FRAMES) {
-            // Chốt hướng lao về chỗ Player đang đứng ngay lúc này
+        if (skill == Skill.WINDUP) {
             Player p = world.getPlayer();
-            double dx = p.getCenterX() - getCenterX();
-            double dy = p.getCenterY() - getCenterY();
-            double len = Math.max(1, Math.hypot(dx, dy));
-            chargeDX = dx / len * CHARGE_SPEED;
-            chargeDY = dy / len * CHARGE_SPEED;
-            skill = Skill.CHARGING;
-            skillFrame = 0;
+            double lookDX = p.getCenterX() - getCenterX();
+            if (Math.abs(lookDX) > 2) {
+                facingLeft = lookDX < 0;
+            }
+            if (skillFrame >= WINDUP_FRAMES) {
+                // Chốt hướng lao về chỗ Player đang đứng ngay lúc này
+                double dx = p.getCenterX() - getCenterX();
+                double dy = p.getCenterY() - getCenterY();
+                double len = Math.max(1, Math.hypot(dx, dy));
+                chargeDX = dx / len * CHARGE_SPEED;
+                chargeDY = dy / len * CHARGE_SPEED;
+                if (Math.abs(chargeDX) > 0.2) {
+                    facingLeft = chargeDX < 0;
+                }
+                skill = Skill.CHARGING;
+                skillFrame = 0;
+            }
         } else if (skill == Skill.CHARGING) {
             double oldX = x;
             double oldY = y;
             moveWithCollision(chargeDX, chargeDY, world.getCollisionChecker());
+            walking = true;
             boolean hitWall = Math.abs(x - oldX) + Math.abs(y - oldY) < CHARGE_SPEED * 0.5;
             if (hitWall) {
                 world.getCamera().shake(18, 7);
@@ -189,9 +233,22 @@ public class Boss extends Monster {
 
     @Override
     public void draw(Graphics2D g2, Camera camera) {
-        super.draw(g2, camera); // Bóng + thân + thanh máu nhỏ (Monster)
         int sx = screenX(camera);
         int sy = screenY(camera);
+
+        if (alive) {
+            // Hào quang ma thuật dưới chân Boss (tím ở Pha 1, đỏ rực ở Pha 2) hiển thị cả khi vẽ bằng sprite
+            int pulse = (int) (42 + 28 * Math.sin(animCounter * (phase == 2 ? 0.22 : 0.09)));
+            g2.setColor(phase == 2 ? new Color(255, 55, 50, pulse) : new Color(155, 75, 235, pulse));
+            g2.fillOval(sx - 8, sy - 6, width + 16, height + 12);
+
+            if (skill == Skill.CHARGING) {
+                g2.setColor(phase == 2 ? new Color(255, 90, 50, 95) : new Color(175, 90, 255, 95));
+                g2.fillOval((int) (sx - chargeDX * 1.8), (int) (sy - chargeDY * 1.8), width, height);
+            }
+        }
+
+        super.draw(g2, camera); // Bóng + thân sprite + thanh máu nhỏ (Monster)
 
         if (alive && skill == Skill.WINDUP) { // Vòng cảnh báo co dần vào
             int r = (int) (width * (1.2 - 0.5 * skillFrame / (double) WINDUP_FRAMES));

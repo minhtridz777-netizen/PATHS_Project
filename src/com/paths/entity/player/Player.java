@@ -34,7 +34,10 @@ public class Player extends Entity {
     private static final int ATTACK_DURATION = 14;
     private static final int ATTACK_COOLDOWN = 22;
     private static final int INVINCIBLE_FRAMES = 50;
-    private static final int ATTACK_REACH = 40;
+    // Tầm đánh tăng dần theo 3 cấp kiếm: Kiếm ban đầu (36) < Kiếm sắt (48) < Kiếm hiệp sĩ (64)
+    private static final int REACH_BASIC = 36;
+    private static final int REACH_IRON = 48;
+    private static final int REACH_KNIGHT = 64;
     private static final double INTERACT_RANGE = GamePanel.TILE_SIZE * 1.3;
 
     private static final int DASH_FRAMES = 10;
@@ -49,7 +52,10 @@ public class Player extends Entity {
 
     private int gold = 0;
     private int attackBonus = 0;
+    private int swordTier = 0; // 0: Kiếm ban đầu (ATK 10), 1: Kiếm sắt (ATK 15), 2: Kiếm hiệp sĩ (ATK 40)
     private boolean moving = false;
+    private boolean actuallyMoved = false;
+    private int diagonalGrace = 0; // Giữ hướng nhìn mượt khi vừa nhả 2 phím đi chéo lệch nhau 1-3 frame
     private int attackTimer = 0;
     private int attackCooldown = 0;
     private int invincibleTimer = 0;
@@ -59,7 +65,7 @@ public class Player extends Entity {
     private int dashCooldown = 0;
     private double dashDX, dashDY;
     private double lastMoveX = 0, lastMoveY = 1; // Hướng đi gần nhất (đã chuẩn hóa), để biết lướt về đâu
-    private final Deque<double[]> trail = new ArrayDeque<>(); // {x, y, thời gian sống còn lại}
+    private final Deque<double[]> trail = new ArrayDeque<>(); // {x, y, thời gian sống còn lại, mã hướng nhìn}
 
     public Player(World world, KeyHandler keys) {
         super(0, 0, GamePanel.TILE_SIZE, GamePanel.TILE_SIZE, 100, 4);
@@ -72,6 +78,7 @@ public class Player extends Entity {
         updateCommonTimers(world.getCollisionChecker()); // Luôn gọi đầu tiên (hiệu ứng trúng đòn, đẩy lùi)
         if (!alive) {
             moving = false;
+            actuallyMoved = false;
             return;
         }
         if (invincibleTimer > 0) invincibleTimer--;
@@ -81,10 +88,13 @@ public class Player extends Entity {
 
         if (dashTimer > 0) {
             dashTimer--;
+            double prevX = x, prevY = y;
             moveWithCollision(dashDX, dashDY, world.getCollisionChecker());
-            trail.addLast(new double[]{x, y, TRAIL_LIFE});
+            actuallyMoved = Math.hypot(x - prevX, y - prevY) > 0.05;
+            trail.addLast(new double[]{x, y, TRAIL_LIFE, direction.ordinal()});
         } else if (attackTimer > 0) {
             attackTimer--;
+            actuallyMoved = false;
             applyAttackHits(); // Đang chém thì đứng yên, chỉ kiểm tra trúng quái
         } else {
             handleMovement();
@@ -96,7 +106,7 @@ public class Player extends Entity {
         }
         handleInteraction();
         pickUpItems();
-        animator.update(moving);
+        animator.update(actuallyMoved);
     }
 
     /** Bấm E: tương tác với rương / NPC gần nhất */
@@ -130,19 +140,32 @@ public class Player extends Entity {
 
         moving = dx != 0 || dy != 0;
         if (!moving) {
+            actuallyMoved = false;
+            diagonalGrace = 0;
             return;
         }
-        // Hướng nhìn: đi chéo thì ưu tiên hướng ngang (giống đa số game top-down)
-        if (dy < 0) direction = Direction.UP;
-        if (dy > 0) direction = Direction.DOWN;
-        if (dx < 0) direction = Direction.LEFT;
-        if (dx > 0) direction = Direction.RIGHT;
+        // Hướng nhìn 4 phía: đi chéo ưu tiên hướng ngang, có đệm 3 frame khi vừa buông phím chéo
+        if (dx != 0 && dy != 0) {
+            direction = dx < 0 ? Direction.LEFT : Direction.RIGHT;
+            diagonalGrace = 3;
+        } else if (dx != 0) {
+            direction = dx < 0 ? Direction.LEFT : Direction.RIGHT;
+            diagonalGrace = 0;
+        } else {
+            if (diagonalGrace > 0) {
+                diagonalGrace--;
+            } else {
+                direction = dy < 0 ? Direction.UP : Direction.DOWN;
+            }
+        }
 
         // Đi chéo: (1, 1) dài 1.41 nên phải chia cho độ dài, không thì đi chéo nhanh hơn đi thẳng
         double length = Math.hypot(dx, dy);
         lastMoveX = dx / length;
         lastMoveY = dy / length;
+        double prevX = x, prevY = y;
         moveWithCollision(lastMoveX * speed, lastMoveY * speed, world.getCollisionChecker());
+        actuallyMoved = Math.hypot(x - prevX, y - prevY) > 0.05;
     }
 
     /** Bắt đầu lướt theo hướng đang đi (đi chéo thì lướt chéo) */
@@ -196,19 +219,21 @@ public class Player extends Entity {
         if (alive && invincibleTimer > 0 && (invincibleTimer / 4) % 2 == 0) {
             return;
         }
-        // Bóng mờ vẽ TRƯỚC nhân vật để nằm phía dưới
+        // Bóng mờ vẽ TRƯỚC nhân vật để nằm phía dưới, giữ đúng hướng và tư thế lướt tại thời điểm đó
+        Direction[] dirs = Direction.values();
         Composite saved = g2.getComposite();
         for (double[] t : trail) {
-            float alpha = (float) (0.35 * t[2] / TRAIL_LIFE);
+            float alpha = (float) (0.40 * t[2] / TRAIL_LIFE);
             g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+            Direction trailDir = (t.length > 3 && t[3] >= 0 && t[3] < dirs.length) ? dirs[(int) t[3]] : direction;
             animator.draw(g2, (int) Math.round(t[0]) - camera.getX(), (int) Math.round(t[1]) - camera.getY(),
-                    width, direction, false, -1, false, attackBonus > 0);
+                    width, trailDir, false, -1, false, swordTier, true);
         }
         g2.setComposite(saved);
 
         double attackProgress = isAttacking() ? 1.0 - (double) attackTimer / ATTACK_DURATION : -1;
         animator.draw(g2, screenX(camera), screenY(camera), width, direction, isHurt(), attackProgress,
-                !alive, attackBonus > 0);
+                !alive, swordTier, isDashing());
     }
 
     /**
@@ -218,12 +243,21 @@ public class Player extends Entity {
      */
     @Override
     public Rectangle getBounds() {
-        return new Rectangle((int) x + 12, (int) y + 20, width - 24, height - 22);
+        return new Rectangle((int) Math.round(x) + 12, (int) Math.round(y) + 20, width - 24, height - 22);
+    }
+
+    /** Tầm vươn của nhát chém hiện tại theo cấp kiếm đang cầm */
+    public int getAttackReach() {
+        return switch (swordTier) {
+            case 1 -> REACH_IRON;
+            case 2 -> REACH_KNIGHT;
+            default -> REACH_BASIC;
+        };
     }
 
     /**
-     * Vùng chém: hình chữ nhật dài ATTACK_REACH px nằm trước mặt, theo hướng đang nhìn.
-     * Tính từ hitbox thân (getBounds) để vùng chém luôn sát người.
+     * Vùng chém: hình chữ nhật nằm trước mặt theo hướng đang nhìn.
+     * Cả chiều vươn xa (reach) và bề rộng cung chém đều tăng dần: Kiếm thường < Kiếm sắt < Kiếm hiệp sĩ.
      */
     public Rectangle getAttackBox() {
         if (!isAttacking()) {
@@ -232,12 +266,18 @@ public class Player extends Entity {
         Rectangle b = getBounds();
         int cx = b.x + b.width / 2;
         int cy = b.y + b.height / 2;
-        int r = ATTACK_REACH;
+        int r = getAttackReach();
+        int halfW = switch (swordTier) {
+            case 1 -> 26;
+            case 2 -> 32;
+            default -> 22;
+        };
+        int span = halfW * 2;
         return switch (direction) {
-            case UP -> new Rectangle(cx - 24, b.y - r, 48, r + 4);
-            case DOWN -> new Rectangle(cx - 24, b.y + b.height - 4, 48, r + 4);
-            case LEFT -> new Rectangle(b.x - r, cy - 24, r + 4, 48);
-            case RIGHT -> new Rectangle(b.x + b.width - 4, cy - 24, r + 4, 48);
+            case UP -> new Rectangle(cx - halfW, b.y - r, span, r + 4);
+            case DOWN -> new Rectangle(cx - halfW, b.y + b.height - 4, span, r + 4);
+            case LEFT -> new Rectangle(b.x - r, cy - halfW, r + 4, span);
+            case RIGHT -> new Rectangle(b.x + b.width - 4, cy - halfW, r + 4, span);
         };
     }
 
@@ -273,8 +313,34 @@ public class Player extends Entity {
         return BASE_DAMAGE + attackBonus;
     }
 
+    public int getSwordTier() {
+        return swordTier;
+    }
+
+    /** Trang bị trực tiếp một cấp kiếm: 0 = Kiếm thường (ATK 10), 1 = Kiếm sắt (ATK 15), 2 = Kiếm hiệp sĩ (ATK 40) */
+    public void equipSwordTier(int tier) {
+        this.swordTier = Math.max(0, Math.min(2, tier));
+        this.attackBonus = switch (this.swordTier) {
+            case 1 -> 5;
+            case 2 -> 30;
+            default -> 0;
+        };
+    }
+
+    /** Tự động nâng lên thanh kiếm mạnh hơn khi nhặt từ rương */
+    public void upgradeSwordTier(int tier) {
+        if (tier > this.swordTier) {
+            equipSwordTier(tier);
+        }
+    }
+
     public void addAttackBonus(int amount) {
         attackBonus += amount;
+        if (attackBonus >= 30) {
+            swordTier = 2;
+        } else if (attackBonus >= 5) {
+            swordTier = Math.max(swordTier, 1);
+        }
     }
 
     public void addGold(int amount) {

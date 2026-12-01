@@ -30,6 +30,16 @@ public class Skeleton extends Monster {
     }
 
     @Override
+    protected int spriteFrames() {
+        return 4;
+    }
+
+    @Override
+    protected int spriteRows() {
+        return 3;
+    }
+
+    @Override
 
     protected void drawBody(Graphics2D g2, int sx, int sy) {
         int step = walking ? ((animCounter / 8) % 2 == 0 ? 1 : -1) : 0;

@@ -27,6 +27,7 @@ public class QuestGiverNpc extends GameObject implements IInteractable {
     protected final World world;
     private int stage = 0;
     private int animCounter = 0;
+    private boolean facingLeft = false;
 
     public QuestGiverNpc(World world, double x, double y) {
         super(x, y, GamePanel.TILE_SIZE, GamePanel.TILE_SIZE);
@@ -36,6 +37,13 @@ public class QuestGiverNpc extends GameObject implements IInteractable {
     @Override
     public void update() {
         animCounter++;
+        Player p = world.getPlayer();
+        if (p != null && distanceTo(p) < GamePanel.TILE_SIZE * 3.5) {
+            double dx = p.getCenterX() - getCenterX();
+            if (Math.abs(dx) > 4) {
+                facingLeft = dx < 0;
+            }
+        }
     }
 
     @Override
@@ -95,7 +103,14 @@ public class QuestGiverNpc extends GameObject implements IInteractable {
 
         BufferedImage img = Sprites.image("/npc/elder.png");
         if (img != null) {
-            g2.drawImage(img, sx, sy, width, height, null);
+            int cols = Math.max(1, img.getWidth() / Math.max(1, img.getHeight()));
+            if (cols > 1) {
+                BufferedImage[][] grid = Sprites.grid("/npc/elder.png", cols, 1);
+                BufferedImage frame = grid[0][(animCounter / 18) % cols];
+                Sprites.draw(g2, frame, sx, sy, width, height, facingLeft);
+            } else {
+                Sprites.draw(g2, img, sx, sy, width, height, facingLeft);
+            }
         } else {
             drawPixelElder(g2, sx, sy, u);
         }

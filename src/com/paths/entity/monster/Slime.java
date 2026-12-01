@@ -29,6 +29,16 @@ public class Slime extends Monster {
     }
 
     @Override
+    protected int spriteFrames() {
+        return 4;
+    }
+
+    @Override
+    protected int spriteRows() {
+        return 3;
+    }
+
+    @Override
     protected void drawBody(Graphics2D g2, int sx, int sy) {
         // squash: 0..2 ô lưới, đi thì nhún nhanh hơn đứng yên
         double speedAnim = walking ? 0.25 : 0.1;

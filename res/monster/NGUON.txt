@@ -1,0 +1,2 @@
+slime.png (4x3 khung: tho, nhay dan hoi, tap), skeleton.png (4x3 khung: dung, buoc chan, chem dao xuong), boss.png (4x4 khung: pha 1 ao tim, gong truong, lao toi, pha 2 noi gian ao do).
+Phat trien va ve them hoat anh tu tile_0108, tile_0086, tile_0111, tile_0129 cua goi "Tiny Dungeon" - Kenney (https://kenney.nl/assets/tiny-dungeon), giay phep CC0 1.0.

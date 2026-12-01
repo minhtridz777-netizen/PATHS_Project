@@ -22,13 +22,24 @@ public class PlayerAnimator {
     private static final int IDLE_FRAME_DURATION = 14;
     private static final int DEATH_FRAME_DURATION = 12;
 
-    /** Sprite sheet 4 cột x 5 hàng, mỗi khung 16x16, nhân vật nhìn sang PHẢI (quay trái thì lật ngang) */
+    /**
+     * Sprite sheet hiệp sĩ 4 cột x 10 hàng (64x160), mỗi khung 16x16:
+     * 0: IDLE_SIDE, 1: RUN_SIDE, 2: IDLE_DOWN, 3: RUN_DOWN, 4: IDLE_UP, 5: RUN_UP,
+     * 6: ATK_SIDE,  7: ATK_DOWN (0..1) & ATK_UP (2..3), 8: DASH (0..2) & HURT (3), 9: DEATH.
+     * Vẫn tương thích ngược nếu file chỉ có 5 hàng (64x80).
+     */
     private static final String SHEET = "/player/knight.png";
-    private static final int ROW_IDLE = 0, ROW_RUN = 1, ROW_ATTACK = 2, ROW_HURT = 3, ROW_DEATH = 4;
+    private static final int ROW_IDLE_SIDE = 0, ROW_RUN_SIDE = 1;
+    private static final int ROW_IDLE_DOWN = 2, ROW_RUN_DOWN = 3;
+    private static final int ROW_IDLE_UP = 4, ROW_RUN_UP = 5;
+    private static final int ROW_ATK_SIDE = 6, ROW_ATK_VERTICAL = 7;
+    private static final int ROW_DASH_HURT = 8, ROW_DEATH_FULL = 9;
+    // Hằng số cho bản 5 hàng cũ (nếu có)
+    private static final int LEGACY_IDLE = 0, LEGACY_RUN = 1, LEGACY_ATK = 2, LEGACY_HURT = 3, LEGACY_DEATH = 4;
 
-    private static final String SWORD_BASIC = "/items/sword_basic.png"; // Kiếm thường (có sẵn từ đầu)
-    private static final String SWORD_IRON = "/items/sword_iron.png";   // Kiếm sắt (rương vàng)
-    // "/items/sword_knight.png": Kiếm hiệp sĩ, để dành cho bản sau
+    private static final String SWORD_BASIC = "/items/sword_basic.png";   // Cấp 0: Kiếm ban đầu
+    private static final String SWORD_IRON = "/items/sword_iron.png";     // Cấp 1: Kiếm sắt (rương vàng)
+    private static final String SWORD_KNIGHT = "/items/sword_knight.png"; // Cấp 2: Kiếm hiệp sĩ (rương 3 Map 02)
     /** Ảnh kiếm vẽ mũi chỉ lên-trái (-135 độ), chuôi ở góc dưới-phải */
     private static final double SWORD_IMAGE_ANGLE = -3 * Math.PI / 4;
     private static final Map<BufferedImage, double[]> SWORD_GRIPS = new HashMap<>();
@@ -73,6 +84,7 @@ public class PlayerAnimator {
     private double unit;
     private boolean hurt;
     private boolean upgraded;
+    private int swordTier = 0;
 
     public void update(boolean moving) {
         this.moving = moving;
@@ -99,21 +111,39 @@ public class PlayerAnimator {
      */
     public void draw(Graphics2D g2, int sx, int sy, int size, Direction dir,
                      boolean hurt, double attackProgress, boolean dead, boolean upgradedSword) {
+        draw(g2, sx, sy, size, dir, hurt, attackProgress, dead, upgradedSword ? 1 : 0, false);
+    }
+
+    public void draw(Graphics2D g2, int sx, int sy, int size, Direction dir,
+                     boolean hurt, double attackProgress, boolean dead, boolean upgradedSword, boolean dashing) {
+        draw(g2, sx, sy, size, dir, hurt, attackProgress, dead, upgradedSword ? 1 : 0, dashing);
+    }
+
+    /**
+     * Vẽ nhân vật với đầy đủ trạng thái (kể cả cấp kiếm 0..2 và tư thế Lướt).
+     */
+    public void draw(Graphics2D g2, int sx, int sy, int size, Direction dir,
+                     boolean hurt, double attackProgress, boolean dead, int swordTier, boolean dashing) {
         this.g2 = g2;
         this.ox = sx;
         this.oy = sy;
         this.unit = size / 16.0;
         this.hurt = hurt || dead;
-        this.upgraded = upgradedSword;
+        this.swordTier = Math.max(0, Math.min(2, swordTier));
+        this.upgraded = this.swordTier > 0;
         if (dir == Direction.LEFT || dir == Direction.RIGHT) {
             facing = dir;
         }
         deathTicks = dead ? deathTicks + 1 : 0;
 
-        BufferedImage[][] frames = Sprites.grid(SHEET, 4, 5);
-        if (frames != null) {
-            drawFromSheet(frames, sx, sy, size, dir, hurt, attackProgress, dead);
-            return;
+        BufferedImage rawSheet = Sprites.image(SHEET);
+        if (rawSheet != null) {
+            int rows = Math.max(1, rawSheet.getHeight() / 16);
+            BufferedImage[][] frames = Sprites.grid(SHEET, 4, rows);
+            if (frames != null) {
+                drawFromSheet(frames, rows, sx, sy, size, dir, hurt, attackProgress, dead, dashing);
+                return;
+            }
         }
 
         if (dead) {
@@ -141,30 +171,87 @@ public class PlayerAnimator {
         }
     }
 
-    /** Vẽ nhân vật bằng sprite sheet. Kiếm vẫn vẽ riêng để xoay theo đường chém */
-    private void drawFromSheet(BufferedImage[][] frames, int sx, int sy, int size, Direction dir,
-                               boolean hurt, double attackProgress, boolean dead) {
-        boolean flip = facing == Direction.LEFT;
+    /** Vẽ nhân vật bằng sprite sheet (hỗ trợ đủ 4 hướng + Lướt + Chém + Bị thương + Chết) */
+    private void drawFromSheet(BufferedImage[][] frames, int totalRows, int sx, int sy, int size, Direction dir,
+                               boolean hurt, double attackProgress, boolean dead, boolean dashing) {
+        boolean fullDirectional = totalRows >= 10;
+
+        if (!dead || deathTicks < DEATH_FRAME_DURATION * 2) {
+            g2.setColor(SHADOW);
+            g2.fillOval(sx + (int) (3 * unit), sy + (int) (13.2 * unit), (int) (10 * unit), (int) (3 * unit));
+        }
+
         if (dead) {
-            BufferedImage f = frames[ROW_DEATH][Math.min(3, deathTicks / DEATH_FRAME_DURATION)];
+            int deathRow = fullDirectional ? ROW_DEATH_FULL : LEGACY_DEATH;
+            boolean flip = facing == Direction.LEFT;
+            BufferedImage f = frames[deathRow][Math.min(3, deathTicks / DEATH_FRAME_DURATION)];
             Sprites.draw(g2, f, sx, sy, size, size, flip);
             return;
         }
+
         boolean attacking = attackProgress >= 0;
         if (attacking && dir == Direction.UP) {
             drawSword(sx, sy, size, dir, attackProgress);
         }
+
         BufferedImage f;
-        if (attacking) {
-            f = frames[ROW_ATTACK][Math.min(3, (int) (attackProgress * 4))];
-        } else if (hurt) {
-            f = frames[ROW_HURT][0];
-        } else if (moving) {
-            f = frames[ROW_RUN][walkFrame];
+        boolean flip;
+        if (!fullDirectional) {
+            flip = facing == Direction.LEFT;
+            if (attacking) {
+                f = frames[LEGACY_ATK][Math.min(3, (int) (attackProgress * 4))];
+            } else if (hurt) {
+                f = frames[LEGACY_HURT][0];
+            } else if (moving) {
+                f = frames[LEGACY_RUN][walkFrame];
+            } else {
+                f = frames[LEGACY_IDLE][idleFrame];
+            }
         } else {
-            f = frames[ROW_IDLE][idleFrame];
+            flip = (dir == Direction.LEFT) || (hurt && facing == Direction.LEFT);
+            if (attacking) {
+                int step = Math.min(3, (int) (attackProgress * 4));
+                if (dir == Direction.DOWN) {
+                    f = frames[ROW_ATK_VERTICAL][step >= 1 && step <= 2 ? 1 : 0];
+                    flip = false;
+                } else if (dir == Direction.UP) {
+                    f = frames[ROW_ATK_VERTICAL][step >= 1 && step <= 2 ? 3 : 2];
+                    flip = false;
+                } else {
+                    f = frames[ROW_ATK_SIDE][step];
+                }
+            } else if (dashing) {
+                if (dir == Direction.DOWN) {
+                    f = frames[ROW_DASH_HURT][1];
+                    flip = false;
+                } else if (dir == Direction.UP) {
+                    f = frames[ROW_DASH_HURT][2];
+                    flip = false;
+                } else {
+                    f = frames[ROW_DASH_HURT][0];
+                }
+            } else if (hurt) {
+                f = frames[ROW_DASH_HURT][3];
+            } else if (moving) {
+                f = switch (dir) {
+                    case DOWN -> frames[ROW_RUN_DOWN][walkFrame];
+                    case UP -> frames[ROW_RUN_UP][walkFrame];
+                    case LEFT, RIGHT -> frames[ROW_RUN_SIDE][walkFrame];
+                };
+            } else {
+                f = switch (dir) {
+                    case DOWN -> frames[ROW_IDLE_DOWN][idleFrame];
+                    case UP -> frames[ROW_IDLE_UP][idleFrame];
+                    case LEFT, RIGHT -> frames[ROW_IDLE_SIDE][idleFrame];
+                };
+            }
         }
+
         Sprites.draw(g2, f, sx, sy, size, size, flip);
+        if (hurt) {
+            g2.setColor(new Color(255, 70, 70, 85));
+            g2.fillOval(sx + (int) (3 * unit), sy + (int) (2 * unit), (int) (10 * unit), (int) (13 * unit));
+        }
         if (attacking && dir != Direction.UP) {
             drawSword(sx, sy, size, dir, attackProgress);
         }
@@ -234,7 +321,7 @@ public class PlayerAnimator {
         }
     }
 
-    /** Vẽ lưỡi kiếm quét 1 cung 140 độ trước mặt */
+    /** Vẽ lưỡi kiếm quét cung trước mặt, độ dài thanh kiếm và vệt chém tăng dần theo 3 cấp kiếm */
     private void drawSword(int sx, int sy, int size, Direction dir, double progress) {
         double base = switch (dir) {
             case RIGHT -> 0;
@@ -242,28 +329,52 @@ public class PlayerAnimator {
             case LEFT -> Math.PI;
             case UP -> -Math.PI / 2;
         };
-        double sweep = Math.toRadians(140);
+        double sweep = Math.toRadians(swordTier == 2 ? 155 : (swordTier == 1 ? 146 : 136));
         double angle = base - sweep / 2 + sweep * progress;
 
         double cx = sx + size / 2.0;
         double cy = sy + size * 0.62;
-        double length = size * 0.75;
+        double length = switch (swordTier) {
+            case 1 -> size * 0.92;
+            case 2 -> size * 1.18;
+            default -> size * 0.72;
+        };
 
-        // Vệt chém mờ dần theo thời gian
-        int alpha = (int) (110 * (1 - progress));
-        g2.setColor(new Color(255, 255, 255, Math.max(0, alpha)));
+        // Vệt chém mờ dần theo thời gian, đổi sắc ánh kim theo cấp kiếm
+        int alpha = Math.max(0, (int) (125 * (1 - progress)));
+        Color arcColor = switch (swordTier) {
+            case 1 -> new Color(150, 225, 255, alpha);
+            case 2 -> new Color(255, 232, 130, alpha);
+            default -> new Color(240, 245, 255, alpha);
+        };
+        g2.setColor(arcColor);
         double startDeg = -Math.toDegrees(base - sweep / 2);
         double extentDeg = -Math.toDegrees(sweep * progress);
         g2.fill(new Arc2D.Double(cx - length, cy - length, length * 2, length * 2, startDeg, extentDeg, Arc2D.PIE));
+        if (swordTier == 2 && alpha > 15) {
+            g2.setColor(new Color(140, 175, 255, alpha / 2));
+            double inner = length * 0.78;
+            g2.fill(new Arc2D.Double(cx - inner, cy - inner, inner * 2, inner * 2, startDeg, extentDeg, Arc2D.PIE));
+        }
 
-        BufferedImage swordImage = Sprites.image(upgraded ? SWORD_IRON : SWORD_BASIC);
+        String swordPath = switch (swordTier) {
+            case 1 -> SWORD_IRON;
+            case 2 -> SWORD_KNIGHT;
+            default -> SWORD_BASIC;
+        };
+        BufferedImage swordImage = Sprites.image(swordPath);
         if (swordImage != null) {
-            // Ảnh 32x32 vẽ ra cỡ 1 ô (48px): đặt chuôi kiếm vào tay rồi xoay theo góc chém
+            // Phóng kích thước thanh kiếm tăng dần để khớp đúng tầm đánh thực tế: Thường < Sắt < Hiệp sĩ
+            double spriteScale = switch (swordTier) {
+                case 1 -> size / 27.5;
+                case 2 -> size / 21.5;
+                default -> size / 33.5;
+            };
             double[] grip = gripOf(swordImage);
             AffineTransform savedTransform = g2.getTransform();
             g2.translate(cx + Math.cos(angle) * size * 0.1, cy + Math.sin(angle) * size * 0.1);
             g2.rotate(angle - SWORD_IMAGE_ANGLE);
-            g2.scale(size / 32.0, size / 32.0);
+            g2.scale(spriteScale, spriteScale);
             g2.drawImage(swordImage, (int) -grip[0], (int) -grip[1], null);
             g2.setTransform(savedTransform);
             return;

@@ -24,10 +24,12 @@ public class CollisionChecker {
             return false;
         }
 
-        // Lấy hộp va chạm hiện tại và dịch thử sang vị trí mới
+        // Lấy hộp va chạm hiện tại và tính độ dịch pixel chính xác khớp với Math.round(x + dx)
         Rectangle current = entity.getBounds();
-        int nextX = (int) Math.round(current.x + dx);
-        int nextY = (int) Math.round(current.y + dy);
+        int shiftX = (int) Math.round(entity.getX() + dx) - (int) Math.round(entity.getX());
+        int shiftY = (int) Math.round(entity.getY() + dy) - (int) Math.round(entity.getY());
+        int nextX = current.x + shiftX;
+        int nextY = current.y + shiftY;
 
         // Chặn cứng mép ngoài bản đồ (tránh tọa độ âm bị chia nguyên về 0)
         if (nextX < 0 || nextY < 0

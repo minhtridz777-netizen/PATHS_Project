@@ -51,29 +51,45 @@ public class Item extends GameObject implements IInteractable {
 
         g2.setColor(new Color(0, 0, 0, 60));
         g2.fillOval(sx + 6, sy + height - 6, width - 12, 6);
+
+        // Ưu tiên dải hoạt ảnh lấp lánh 4 khung khi vật phẩm nằm trên đất
+        String animPath = "/items/" + type.name().toLowerCase() + "_anim.png";
+        BufferedImage[][] animGrid = Sprites.grid(animPath, 4, 1);
+        if (animGrid != null) {
+            BufferedImage frame = animGrid[0][(bobCounter / 12) % 4];
+            g2.drawImage(frame, sx, sy - 4 + bob, width, width, null);
+            return;
+        }
+
         drawIcon(g2, sx, sy - 4 + bob, width);
 
-        if (type == ItemType.GEM && (bobCounter / 10) % 3 == 0) { // Ngọc lấp lánh
-            g2.setColor(Color.WHITE);
+        if ((type == ItemType.GEM || type == ItemType.KNIGHT_SWORD) && (bobCounter / 10) % 3 == 0) {
+            g2.setColor(type == ItemType.KNIGHT_SWORD ? new Color(255, 235, 140) : Color.WHITE);
             g2.fillRect(sx + width - 8, sy + bob, 3, 3);
         }
     }
 
     /** Vẽ biểu tượng pixel-art trên lưới 16x16 tại (x, y), cỡ size x size */
     public void drawIcon(Graphics2D g2, int x, int y, int size) {
-        BufferedImage img = Sprites.image("/items/" + type.name().toLowerCase() + ".png"); // vd /items/potion.png
-        if (img != null) {
-            g2.drawImage(img, x, y, size, size, null);
-            return;
-        }
-        double u = size / 16.0;
         if (type == ItemType.SWORD) {
             BufferedImage img1 = Sprites.image("/items/sword_iron.png");
             if (img1 != null) {
                 g2.drawImage(img1, x, y, size, size, null);
                 return;
             }
+        } else if (type == ItemType.KNIGHT_SWORD) {
+            BufferedImage img2 = Sprites.image("/items/sword_knight.png");
+            if (img2 != null) {
+                g2.drawImage(img2, x, y, size, size, null);
+                return;
+            }
         }
+        BufferedImage img = Sprites.image("/items/" + type.name().toLowerCase() + ".png"); // vd /items/potion.png
+        if (img != null) {
+            g2.drawImage(img, x, y, size, size, null);
+            return;
+        }
+        double u = size / 16.0;
         switch (type) {
             case POTION -> {
                 px(g2, x, y, u, new Color(120, 80, 50), 6, 1, 4, 2);     // nút bần
@@ -101,8 +117,8 @@ public class Item extends GameObject implements IInteractable {
                 px(g2, x, y, u, dark, 7, 13, 2, 1);
                 px(g2, x, y, u, Color.WHITE, 6, 3, 2, 1);
             }
-            case SWORD -> {
-                Color blade = new Color(222, 230, 240);
+            case SWORD, KNIGHT_SWORD -> {
+                Color blade = (type == ItemType.KNIGHT_SWORD) ? new Color(205, 210, 245) : new Color(222, 230, 240);
                 for (int i = 0; i < 7; i++) {
                     px(g2, x, y, u, blade, 12 - i, 2 + i, 2, 2);         // lưỡi kiếm chéo
                 }
@@ -149,8 +165,16 @@ public class Item extends GameObject implements IInteractable {
                     ui.showMessage("Túi đồ đã đầy!");
                     return;
                 }
-                player.addAttackBonus(5);
-                ui.showMessage("Kiếm sắt! Sức tấn công +5");
+                player.upgradeSwordTier(1);
+                ui.showMessage("Nhặt Kiếm sắt! Sát thương " + player.getAttackPower() + ", tăng tầm đánh");
+            }
+            case KNIGHT_SWORD -> {
+                if (!inventory.addItem(this)) {
+                    ui.showMessage("Túi đồ đã đầy!");
+                    return;
+                }
+                player.upgradeSwordTier(2);
+                ui.showMessage("Nhặt Kiếm hiệp sĩ! Sát thương " + player.getAttackPower() + " & tầm đánh tối đa!");
             }
         }
         pickedUp = true;
