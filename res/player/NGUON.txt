@@ -1,0 +1,2 @@
+knight.png: nhan vat hiep si 16x16, 4 cot x 5 hang (idle, run, attack, hurt, death).
+Ve lai tu tile_0097 cua Kenney "Tiny Dungeon" (https://kenney.nl), giay phep CC0.
