@@ -1,6 +1,7 @@
 package com.paths.quest;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import com.paths.core.World;
 
@@ -17,15 +18,36 @@ public class QuestManager {
 
     public void addQuest(Quest quest) {
         activeQuests.add(quest);
+        world.getUIManager().showMessage("Nhiệm vụ mới: " + quest.getTitle());
     }
 
     public void onMonsterKilled(String kind) {
+        progress("KILL_" + kind);
     }
 
     public void onChestOpened() {
+        progress("OPEN_CHEST");
     }
 
+    private void progress(String key) {
+        for (Quest q : activeQuests) {
+            if (q.getTargetKey().equals(key)) {
+                q.addProgress(1);
+            }
+        }
+    }
+
+    /** Chuyển quest đã xong sang danh sách hoàn thành. Dùng Iterator để xóa an toàn khi đang duyệt */
     public void update() {
+        Iterator<Quest> it = activeQuests.iterator();
+        while (it.hasNext()) {
+            Quest q = it.next();
+            if (q.isCompleted()) {
+                it.remove();
+                completedQuests.add(q);
+                world.getUIManager().showMessage("Hoàn thành nhiệm vụ: " + q.getTitle());
+            }
+        }
     }
 
     public List<Quest> getActiveQuests() {
@@ -36,7 +58,8 @@ public class QuestManager {
         return completedQuests;
     }
 
+    /** Đã nhận ít nhất 1 nhiệm vụ và không còn nhiệm vụ nào đang làm */
     public boolean isAllCompleted() {
-        return false;
+        return activeQuests.isEmpty() && !completedQuests.isEmpty();
     }
 }

@@ -1,15 +1,24 @@
 package com.paths.ui;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
+import java.awt.Stroke;
+import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.List;
 
 import com.paths.core.GamePanel;
+import com.paths.core.KeyHandler;
 import com.paths.core.World;
+import com.paths.entity.monster.Boss;
+import com.paths.entity.object.Item;
 import com.paths.entity.object.ItemType;
 import com.paths.entity.player.Player;
+import com.paths.interfaces.IInteractable;
+import com.paths.inventory.Inventory;
+import com.paths.quest.Quest;
 
 /**
  * Dev 5. Toàn bộ giao diện trên màn hình (HUD), vẽ theo tọa độ màn hình cố định.
@@ -19,12 +28,25 @@ public class UIManager {
 
     private static final Font HUD_FONT = new Font("SansSerif", Font.BOLD, 14);
     private static final Font MESSAGE_FONT = new Font("SansSerif", Font.PLAIN, 15);
+    private static final Font BOSS_FONT = new Font("Serif", Font.BOLD, 16);
+    private static final Font SMALL_FONT = new Font("SansSerif", Font.PLAIN, 12);
+    private static final Font TITLE_FONT = new Font("SansSerif", Font.BOLD, 13);
     private static final int MESSAGE_FRAMES = 150; // 150 frame = 2.5 giây
     private static final int MAX_MESSAGES = 4;
 
+    // Kích thước bảng túi đồ: 5 cột x 4 hàng = 20 ô
+    private static final int INV_COLS = 5;
+    private static final int SLOT = 56;
+    private static final int SLOT_GAP = 8;
+
     protected final World world;
     private final HealthBar playerBar = new HealthBar(48, 20, 200, 16);
+    private final HealthBar bossBar = new HealthBar(234, 104, 300, 14);
+    private final MiniMap miniMap;
     private final List<Message> messages = new ArrayList<>();
+
+    private boolean inventoryOpen = false;
+    private int selectedSlot = 0;
 
     /** 1 thông báo: nội dung + số frame còn hiện. Class lồng private vì chỉ UIManager dùng */
     private static class Message {
@@ -38,6 +60,7 @@ public class UIManager {
 
     public UIManager(World world) {
         this.world = world;
+        this.miniMap = new MiniMap(world, GamePanel.SCREEN_WIDTH - 160, 15, 145);
     }
 
     public void update() {
@@ -45,11 +68,68 @@ public class UIManager {
             m.timer--;
         }
         messages.removeIf(m -> m.timer <= 0);
+        handleKeys();
+    }
+
+    private void handleKeys() {
+        KeyHandler keys = world.getKeyHandler();
+        Player player = world.getPlayer();
+        if (player.isDead()) {
+            inventoryOpen = false;
+            return;
+        }
+
+        if (keys.consumePress(KeyEvent.VK_I)) {
+            inventoryOpen = !inventoryOpen;
+            keys.clearPresses(); // Bỏ các lần bấm cũ để không lỡ di chuyển ô chọn ngay khi mở
+            return;
+        }
+        if (keys.consumePress(KeyEvent.VK_H)) {
+            drinkPotion(player);
+        }
+        if (!inventoryOpen) {
+            return;
+        }
+
+        Inventory inv = player.getInventory();
+        if (keys.consumePress(KeyEvent.VK_ESCAPE)) inventoryOpen = false;
+        if (keys.consumePress(KeyEvent.VK_A) || keys.consumePress(KeyEvent.VK_LEFT)) selectedSlot--;
+        if (keys.consumePress(KeyEvent.VK_D) || keys.consumePress(KeyEvent.VK_RIGHT)) selectedSlot++;
+        if (keys.consumePress(KeyEvent.VK_W) || keys.consumePress(KeyEvent.VK_UP)) selectedSlot -= INV_COLS;
+        if (keys.consumePress(KeyEvent.VK_S) || keys.consumePress(KeyEvent.VK_DOWN)) selectedSlot += INV_COLS;
+        selectedSlot = Math.floorMod(selectedSlot, inv.getCapacity()); // Đi quá mép thì vòng lại
+
+        if (keys.consumePress(KeyEvent.VK_ENTER) && selectedSlot < inv.getItems().size()) {
+            Item item = inv.getItems().get(selectedSlot);
+            if (item.getType() == ItemType.POTION) {
+                drinkPotion(player);
+            } else {
+                showMessage(item.getName() + " là trang bị, đã có tác dụng khi nhặt");
+            }
+        }
+    }
+
+    private void drinkPotion(Player player) {
+        Inventory inv = player.getInventory();
+        if (inv.countOf(ItemType.POTION) == 0) {
+            showMessage("Không còn Bình máu");
+        } else if (player.getCurrentHp() >= player.getMaxHp()) {
+            showMessage("Máu đang đầy");
+        } else if (inv.useItemOfType(ItemType.POTION, player)) {
+            showMessage("+" + Inventory.POTION_HEAL + " máu");
+        }
     }
 
     public void draw(Graphics2D g2) {
         drawStatusPanel(g2);
+        miniMap.draw(g2);
+        drawQuestTracker(g2);
+        drawBossBar(g2);
+        drawInteractionPrompt(g2);
         drawMessages(g2);
+        if (inventoryOpen) {
+            drawInventory(g2);
+        }
     }
 
     /** Bảng góc trên trái: thanh máu, vàng, sức tấn công, số bình máu */
@@ -81,6 +161,135 @@ public class UIManager {
         g2.drawString("x" + player.getInventory().countOf(ItemType.POTION), 206, rowY);
     }
 
+    /** Danh sách nhiệm vụ ngay dưới bản đồ nhỏ: đang làm (sáng) và đã xong (mờ, có dấu tích) */
+    private void drawQuestTracker(Graphics2D g2) {
+        List<Quest> active = world.getQuestManager().getActiveQuests();
+        List<Quest> done = world.getQuestManager().getCompletedQuests();
+        if (active.isEmpty() && done.isEmpty()) {
+            return;
+        }
+        int x = GamePanel.SCREEN_WIDTH - 165;
+        int y = 140;
+        int lineH = 34;
+        int h = 26 + (active.size() + done.size()) * lineH;
+
+        g2.setColor(new Color(16, 20, 24, 180));
+        g2.fillRoundRect(x, y, 155, h, 10, 10);
+        g2.setFont(TITLE_FONT);
+        g2.setColor(new Color(250, 214, 92));
+        g2.drawString("Nhiệm vụ", x + 10, y + 18);
+
+        int ly = y + 38;
+        for (Quest q : active) {
+            g2.setFont(TITLE_FONT);
+            g2.setColor(Color.WHITE);
+            g2.drawString(q.getTitle(), x + 10, ly);
+            g2.setFont(SMALL_FONT);
+            g2.setColor(new Color(190, 200, 210));
+            g2.drawString(q.getDescription() + "  " + q.getProgress() + "/" + q.getTargetAmount(), x + 10, ly + 14);
+            ly += lineH;
+        }
+        for (Quest q : done) {
+            g2.setFont(TITLE_FONT);
+            g2.setColor(new Color(120, 200, 130));
+            drawCheck(g2, x + 10, ly - 9);
+            g2.drawString(q.getTitle(), x + 26, ly);
+            g2.setFont(SMALL_FONT);
+            g2.setColor(new Color(120, 130, 140));
+            g2.drawString("Đã hoàn thành", x + 10, ly + 14);
+            ly += lineH;
+        }
+    }
+
+    /** Thanh máu Boss: chỉ hiện khi Boss còn trên bản đồ và đang đánh nhau với Player */
+    private void drawBossBar(Graphics2D g2) {
+        Boss boss = world.getBoss();
+        if (boss == null || !boss.isEngaged()) {
+            return;
+        }
+        g2.setColor(new Color(16, 20, 24, 200));
+        g2.fillRoundRect(224, 78, 320, 50, 12, 12);
+        g2.setFont(BOSS_FONT);
+        String name = boss.getDisplayName();
+        int nameWidth = g2.getFontMetrics().stringWidth(name);
+        g2.setColor(new Color(214, 170, 255));
+        g2.drawString(name, 384 - nameWidth / 2, 98);
+        bossBar.draw(g2, boss);
+    }
+
+    /** Đứng gần rương / NPC thì hiện viên thuốc "Nhấn [E] để..." ở giữa phía dưới */
+    private void drawInteractionPrompt(Graphics2D g2) {
+        Player player = world.getPlayer();
+        if (player.isDead() || isBlockingGameplay()) {
+            return;
+        }
+        IInteractable target = world.findNearestInteractable(player, GamePanel.TILE_SIZE * 1.3);
+        if (target == null) {
+            return;
+        }
+        String text = target.getInteractionPrompt();
+        g2.setFont(HUD_FONT);
+        int w = g2.getFontMetrics().stringWidth(text) + 28;
+        int x = (GamePanel.SCREEN_WIDTH - w) / 2;
+        int y = GamePanel.SCREEN_HEIGHT - 70;
+        g2.setColor(new Color(16, 20, 24, 210));
+        g2.fillRoundRect(x, y, w, 30, 30, 30);
+        g2.setColor(new Color(250, 214, 92));
+        g2.drawRoundRect(x, y, w, 30, 30, 30);
+        g2.setColor(Color.WHITE);
+        g2.drawString(text, x + 14, y + 20);
+    }
+
+    private void drawInventory(Graphics2D g2) {
+        Inventory inv = world.getPlayer().getInventory();
+        int rows = (inv.getCapacity() + INV_COLS - 1) / INV_COLS;
+        int gridW = INV_COLS * SLOT + (INV_COLS - 1) * SLOT_GAP;
+        int gridH = rows * SLOT + (rows - 1) * SLOT_GAP;
+        int panelW = gridW + 40;
+        int panelH = gridH + 130;
+        int px = (GamePanel.SCREEN_WIDTH - panelW) / 2;
+        int py = (GamePanel.SCREEN_HEIGHT - panelH) / 2;
+
+        g2.setColor(new Color(0, 0, 0, 120)); // Làm tối cả màn hình phía sau
+        g2.fillRect(0, 0, GamePanel.SCREEN_WIDTH, GamePanel.SCREEN_HEIGHT);
+        g2.setColor(new Color(28, 32, 40, 240));
+        g2.fillRoundRect(px, py, panelW, panelH, 16, 16);
+        g2.setColor(new Color(250, 214, 92));
+        g2.drawRoundRect(px, py, panelW, panelH, 16, 16);
+
+        g2.setFont(new Font("SansSerif", Font.BOLD, 18));
+        g2.drawString("Túi đồ  (" + inv.getItems().size() + "/" + inv.getCapacity() + ")", px + 20, py + 30);
+
+        for (int i = 0; i < inv.getCapacity(); i++) {
+            int sx = px + 20 + (i % INV_COLS) * (SLOT + SLOT_GAP);
+            int sy = py + 46 + (i / INV_COLS) * (SLOT + SLOT_GAP);
+            g2.setColor(new Color(50, 56, 68));
+            g2.fillRoundRect(sx, sy, SLOT, SLOT, 8, 8);
+            if (i < inv.getItems().size()) {
+                inv.getItems().get(i).drawIcon(g2, sx + 8, sy + 8, SLOT - 16);
+            }
+            if (i == selectedSlot) {
+                g2.setColor(new Color(250, 214, 92));
+                g2.drawRoundRect(sx - 1, sy - 1, SLOT + 1, SLOT + 1, 8, 8);
+                g2.drawRoundRect(sx - 2, sy - 2, SLOT + 3, SLOT + 3, 10, 10);
+            }
+        }
+
+        int infoY = py + 46 + gridH + 26;
+        if (selectedSlot < inv.getItems().size()) {
+            Item item = inv.getItems().get(selectedSlot);
+            g2.setFont(HUD_FONT);
+            g2.setColor(Color.WHITE);
+            g2.drawString(item.getName(), px + 20, infoY);
+            g2.setFont(SMALL_FONT);
+            g2.setColor(new Color(190, 200, 210));
+            g2.drawString(item.getType().getDescription(), px + 20, infoY + 18);
+        }
+        g2.setFont(SMALL_FONT);
+        g2.setColor(new Color(140, 150, 160));
+        g2.drawString("WASD: chọn   ENTER: dùng   I / ESC: đóng", px + 20, py + panelH - 14);
+    }
+
     /** Thông báo xếp chồng ở góc dưới trái, mờ dần trong 0.5 giây cuối */
     private void drawMessages(Graphics2D g2) {
         g2.setFont(MESSAGE_FONT);
@@ -95,6 +304,14 @@ public class UIManager {
             g2.drawString(m.text, 20, y);
             y -= 32;
         }
+    }
+
+    private void drawCheck(Graphics2D g2, int x, int y) {
+        Stroke old = g2.getStroke();
+        g2.setStroke(new BasicStroke(2f));
+        g2.drawLine(x, y + 5, x + 4, y + 9);
+        g2.drawLine(x + 4, y + 9, x + 10, y + 1);
+        g2.setStroke(old);
     }
 
     private void drawCoin(Graphics2D g2, int x, int y) {
@@ -135,7 +352,7 @@ public class UIManager {
     }
 
     public boolean isInventoryOpen() {
-        return false; // Giai đoạn 3
+        return inventoryOpen;
     }
 
     public void showDialogue(String speaker, List<String> lines) {
