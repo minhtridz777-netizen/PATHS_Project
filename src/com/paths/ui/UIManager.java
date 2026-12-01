@@ -132,6 +132,22 @@ public class UIManager {
         }
     }
 
+    /** Thanh máu Boss: chỉ hiện khi Boss còn trên bản đồ và đang đánh nhau với Player */
+    private void drawBossBar(Graphics2D g2) {
+        Boss boss = world.getBoss();
+        if (boss == null || !boss.isEngaged()) {
+            return;
+        }
+        g2.setColor(new Color(16, 20, 24, 200));
+        g2.fillRoundRect(224, 78, 320, 50, 12, 12);
+        g2.setFont(BOSS_FONT);
+        String name = boss.getDisplayName();
+        int nameWidth = g2.getFontMetrics().stringWidth(name);
+        g2.setColor(new Color(214, 170, 255));
+        g2.drawString(name, 384 - nameWidth / 2, 98);
+        bossBar.draw(g2, boss);
+    }
+
     /** Bảng góc trên trái: thanh máu, vàng, sức tấn công, số bình máu */
     private void drawStatusPanel(Graphics2D g2) {
         Player player = world.getPlayer();
@@ -199,22 +215,6 @@ public class UIManager {
             g2.drawString("Đã hoàn thành", x + 10, ly + 14);
             ly += lineH;
         }
-    }
-
-    /** Thanh máu Boss: chỉ hiện khi Boss còn trên bản đồ và đang đánh nhau với Player */
-    private void drawBossBar(Graphics2D g2) {
-        Boss boss = world.getBoss();
-        if (boss == null || !boss.isEngaged()) {
-            return;
-        }
-        g2.setColor(new Color(16, 20, 24, 200));
-        g2.fillRoundRect(224, 78, 320, 50, 12, 12);
-        g2.setFont(BOSS_FONT);
-        String name = boss.getDisplayName();
-        int nameWidth = g2.getFontMetrics().stringWidth(name);
-        g2.setColor(new Color(214, 170, 255));
-        g2.drawString(name, 384 - nameWidth / 2, 98);
-        bossBar.draw(g2, boss);
     }
 
     /** Đứng gần rương / NPC thì hiện viên thuốc "Nhấn [E] để..." ở giữa phía dưới */
