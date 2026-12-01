@@ -4,15 +4,15 @@ import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
-import java.awt.image.BufferedImage;
-import java.awt.Stroke;
 import java.awt.event.KeyEvent;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 
 import com.paths.core.GamePanel;
-import com.paths.core.Sprites;
 import com.paths.core.KeyHandler;
+import com.paths.core.Sound;
+import com.paths.core.Sprites;
 import com.paths.core.World;
 import com.paths.entity.monster.Boss;
 import com.paths.entity.object.Item;
@@ -50,6 +50,12 @@ public class UIManager {
     private boolean inventoryOpen = false;
     private int selectedSlot = 0;
 
+    private final DialogueBox dialogue = new DialogueBox();
+    private String bannerTitle;
+    private String bannerSubtitle;
+    private int bannerTimer = 0;
+    private static final int BANNER_FRAMES = 150;
+
     /** 1 thông báo: nội dung + số frame còn hiện. Class lồng private vì chỉ UIManager dùng */
     private static class Message {
         final String text;
@@ -70,6 +76,13 @@ public class UIManager {
             m.timer--;
         }
         messages.removeIf(m -> m.timer <= 0);
+        if (bannerTimer > 0) {
+            bannerTimer--;
+        }
+        if (dialogue.isOpen()) {
+            dialogue.update(world.getKeyHandler()); // Đang hội thoại: phím chỉ dành cho khung thoại
+            return;
+        }
         handleKeys();
     }
 
@@ -119,6 +132,7 @@ public class UIManager {
             showMessage("Máu đang đầy");
         } else if (inv.useItemOfType(ItemType.POTION, player)) {
             showMessage("+" + Inventory.POTION_HEAL + " máu");
+            Sound.play("potion");
         }
     }
 
@@ -128,26 +142,41 @@ public class UIManager {
         drawQuestTracker(g2);
         drawBossBar(g2);
         drawInteractionPrompt(g2);
-        drawMessages(g2);
+        if (!dialogue.isOpen()) {
+            drawMessages(g2); // Khung thoại chiếm góc dưới, tạm ẩn thông báo
+        }
+        drawBanner(g2);
         if (inventoryOpen) {
             drawInventory(g2);
         }
+        dialogue.draw(g2);
     }
 
-    /** Thanh máu Boss: chỉ hiện khi Boss còn trên bản đồ và đang đánh nhau với Player */
-    private void drawBossBar(Graphics2D g2) {
-        Boss boss = world.getBoss();
-        if (boss == null || !boss.isEngaged()) {
+    /** Chữ lớn giữa màn hình, hiện dần lên trong 0.3 giây đầu và mờ dần trong 0.5 giây cuối */
+    private void drawBanner(Graphics2D g2) {
+        if (bannerTimer <= 0) {
             return;
         }
-        g2.setColor(new Color(16, 20, 24, 200));
-        g2.fillRoundRect(224, 78, 320, 50, 12, 12);
-        g2.setFont(BOSS_FONT);
-        String name = boss.getDisplayName();
-        int nameWidth = g2.getFontMetrics().stringWidth(name);
-        g2.setColor(new Color(214, 170, 255));
-        g2.drawString(name, 384 - nameWidth / 2, 98);
-        bossBar.draw(g2, boss);
+        int shown = BANNER_FRAMES - bannerTimer;
+        int alpha = Math.min(255, Math.min(shown * 255 / 18, bannerTimer * 255 / 30));
+        int y = 200;
+        g2.setColor(new Color(16, 20, 24, Math.min(190, alpha)));
+        g2.fillRect(0, y - 40, GamePanel.SCREEN_WIDTH, 72);
+        g2.setFont(new Font("Serif", Font.BOLD, 30));
+        int w = g2.getFontMetrics().stringWidth(bannerTitle);
+        g2.setColor(new Color(250, 214, 92, alpha));
+        g2.drawString(bannerTitle, (GamePanel.SCREEN_WIDTH - w) / 2, y);
+        g2.setFont(HUD_FONT);
+        w = g2.getFontMetrics().stringWidth(bannerSubtitle);
+        g2.setColor(new Color(255, 255, 255, alpha));
+        g2.drawString(bannerSubtitle, (GamePanel.SCREEN_WIDTH - w) / 2, y + 22);
+    }
+
+    public void showBanner(String title, String subtitle) {
+        bannerTitle = title;
+        bannerSubtitle = subtitle;
+        bannerTimer = BANNER_FRAMES;
+        Sound.play("quest");
     }
 
     /** Bảng góc trên trái: thanh máu, vàng, sức tấn công, số bình máu */
@@ -217,6 +246,22 @@ public class UIManager {
             g2.drawString("Đã hoàn thành", x + 10, ly + 14);
             ly += lineH;
         }
+    }
+
+    /** Thanh máu Boss: chỉ hiện khi Boss còn trên bản đồ và đang đánh nhau với Player */
+    private void drawBossBar(Graphics2D g2) {
+        Boss boss = world.getBoss();
+        if (boss == null || !boss.isEngaged()) {
+            return;
+        }
+        g2.setColor(new Color(16, 20, 24, 200));
+        g2.fillRoundRect(224, 78, 320, 50, 12, 12);
+        g2.setFont(BOSS_FONT);
+        String name = boss.getDisplayName();
+        int nameWidth = g2.getFontMetrics().stringWidth(name);
+        g2.setColor(new Color(214, 170, 255));
+        g2.drawString(name, 384 - nameWidth / 2, 98);
+        bossBar.draw(g2, boss);
     }
 
     /** Đứng gần rương / NPC thì hiện viên thuốc "Nhấn [E] để..." ở giữa phía dưới */
@@ -308,12 +353,11 @@ public class UIManager {
         }
     }
 
+    /** Dấu tích vẽ bằng 2 nét (không dùng ký tự ✓ vì nhiều font của Java không có ký tự này) */
     private void drawCheck(Graphics2D g2, int x, int y) {
-        Stroke old = g2.getStroke();
-        g2.setStroke(new BasicStroke(2f));
-        g2.drawLine(x, y + 5, x + 4, y + 9);
-        g2.drawLine(x + 4, y + 9, x + 10, y + 1);
-        g2.setStroke(old);
+        g2.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g2.drawPolyline(new int[]{x, x + 4, x + 11}, new int[]{y + 5, y + 9, y}, 3);
+        g2.setStroke(new BasicStroke(1f));
     }
 
     private void drawCoin(Graphics2D g2, int x, int y) {
@@ -364,11 +408,12 @@ public class UIManager {
     }
 
     public void showDialogue(String speaker, List<String> lines) {
-        // Giai đoạn 4
+        inventoryOpen = false;
+        dialogue.open(speaker, lines);
     }
 
     public boolean isDialogueOpen() {
-        return false; // Giai đoạn 4
+        return dialogue.isOpen();
     }
 
     public boolean isBlockingGameplay() {

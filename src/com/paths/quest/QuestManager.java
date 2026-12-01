@@ -45,7 +45,7 @@ public class QuestManager {
             if (q.isCompleted()) {
                 it.remove();
                 completedQuests.add(q);
-                world.getUIManager().showMessage("Hoàn thành nhiệm vụ: " + q.getTitle());
+                world.getUIManager().showBanner("NHIỆM VỤ HOÀN THÀNH", q.getTitle());
             }
         }
     }
