@@ -10,6 +10,9 @@ import com.paths.entity.GameObject;
 import com.paths.entity.player.Player;
 import com.paths.interfaces.IInteractable;
 import com.paths.world.Camera;
+import java.awt.image.BufferedImage;
+import com.paths.core.Sound;
+import com.paths.core.Sprites;
 
 /** Dev 4. Rương kho báu: bấm E để mở, vật phẩm văng ra xung quanh. Rương vàng (golden) chắc chắn có Kiếm sắt. */
 public class Chest extends GameObject implements IInteractable {
@@ -61,7 +64,11 @@ public class Chest extends GameObject implements IInteractable {
 
         g2.setColor(new Color(0, 0, 0, 70));
         g2.fillOval(sx + 4, sy + height - 8, width - 8, 8);
-
+        BufferedImage img = Sprites.image(open ? "/items/chest_open.png" : "/items/chest_closed.png");
+        if (img != null) {
+            g2.drawImage(img, sx, sy, width, height, null);
+            return;
+        }
         px(g2, sx, sy, u, WOOD_DARK, 2, 7, 12, 8);   // thân rương
         px(g2, sx, sy, u, WOOD, 3, 8, 10, 6);
         px(g2, sx, sy, u, trim, 2, 10, 12, 1);       // đai kim loại
@@ -91,7 +98,7 @@ public class Chest extends GameObject implements IInteractable {
             return;
         }
         open = true;
-
+        Sound.play("chest");
         // Vật phẩm xếp hình rẻ quạt phía dưới rương
         List<ItemType> drops = loot.roll();
         for (int i = 0; i < drops.size(); i++) {
