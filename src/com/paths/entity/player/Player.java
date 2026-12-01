@@ -21,6 +21,12 @@ import java.util.ArrayList;
 import com.paths.entity.object.Item;
 import com.paths.interfaces.IInteractable;
 
+import java.awt.AlphaComposite;
+import java.awt.Composite;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import com.paths.core.Sound;
+
 /** Dev 2. Nhân vật chính: di chuyển, chém, bị đánh, tương tác, nhặt đồ, lướt. */
 public class Player extends Entity {
 
@@ -30,6 +36,11 @@ public class Player extends Entity {
     private static final int INVINCIBLE_FRAMES = 50;
     private static final int ATTACK_REACH = 40;
     private static final double INTERACT_RANGE = GamePanel.TILE_SIZE * 1.3;
+
+    private static final int DASH_FRAMES = 10;
+    private static final int DASH_COOLDOWN = 50;
+    private static final double DASH_SPEED = 3.0; // Gấp 3 tốc độ thường
+    private static final int TRAIL_LIFE = 12;
 
     private final World world;
     private final KeyHandler keys;
@@ -43,6 +54,12 @@ public class Player extends Entity {
     private int attackCooldown = 0;
     private int invincibleTimer = 0;
     private final Set<Monster> hitThisSwing = new HashSet<>();
+
+    private int dashTimer = 0;
+    private int dashCooldown = 0;
+    private double dashDX, dashDY;
+    private double lastMoveX = 0, lastMoveY = 1; // Hướng đi gần nhất (đã chuẩn hóa), để biết lướt về đâu
+    private final Deque<double[]> trail = new ArrayDeque<>(); // {x, y, thời gian sống còn lại}
 
     public Player(World world, KeyHandler keys) {
         super(0, 0, GamePanel.TILE_SIZE, GamePanel.TILE_SIZE, 100, 4);
@@ -59,13 +76,21 @@ public class Player extends Entity {
         }
         if (invincibleTimer > 0) invincibleTimer--;
         if (attackCooldown > 0) attackCooldown--;
+        if (dashCooldown > 0) dashCooldown--;
+        updateTrail();
 
-        if (attackTimer > 0) {
+        if (dashTimer > 0) {
+            dashTimer--;
+            moveWithCollision(dashDX, dashDY, world.getCollisionChecker());
+            trail.addLast(new double[]{x, y, TRAIL_LIFE});
+        } else if (attackTimer > 0) {
             attackTimer--;
             applyAttackHits(); // Đang chém thì đứng yên, chỉ kiểm tra trúng quái
         } else {
             handleMovement();
-            if (keys.attackPressed && attackCooldown == 0) {
+            if (keys.dashPressed && dashCooldown == 0 && moving) {
+                startDash();
+            } else if (keys.attackPressed && attackCooldown == 0) {
                 attack();
             }
         }
@@ -107,24 +132,43 @@ public class Player extends Entity {
         if (!moving) {
             return;
         }
-
         // Hướng nhìn: đi chéo thì ưu tiên hướng ngang (giống đa số game top-down)
         if (dy < 0) direction = Direction.UP;
         if (dy > 0) direction = Direction.DOWN;
         if (dx < 0) direction = Direction.LEFT;
         if (dx > 0) direction = Direction.RIGHT;
 
+        // Đi chéo: (1, 1) dài 1.41 nên phải chia cho độ dài, không thì đi chéo nhanh hơn đi thẳng
         double length = Math.hypot(dx, dy);
-        dx = dx / length * speed;
-        dy = dy / length * speed;
+        lastMoveX = dx / length;
+        lastMoveY = dy / length;
+        moveWithCollision(lastMoveX * speed, lastMoveY * speed, world.getCollisionChecker());
+    }
 
-        moveWithCollision(dx, dy, world.getCollisionChecker());
+    /** Bắt đầu lướt theo hướng đang đi (đi chéo thì lướt chéo) */
+    private void startDash() {
+        dashTimer = DASH_FRAMES;
+        Sound.play("dash");
+        dashCooldown = DASH_COOLDOWN;
+        dashDX = lastMoveX * speed * DASH_SPEED;
+        dashDY = lastMoveY * speed * DASH_SPEED;
+    }
+
+        /** Giảm thời gian sống của các bóng mờ, bóng nào hết thời gian thì bỏ khỏi hàng đợi */
+    private void updateTrail() {
+        for (double[] t : trail) {
+            t[2]--;
+        }
+        while (!trail.isEmpty() && trail.peekFirst()[2] <= 0) {
+            trail.pollFirst();
+        }
     }
 
     /** Bắt đầu 1 nhát chém */
     @Override
     public void attack() {
         attackTimer = ATTACK_DURATION;
+        Sound.play("attack");
         attackCooldown = ATTACK_COOLDOWN;
         hitThisSwing.clear();
         moving = false;
@@ -152,6 +196,16 @@ public class Player extends Entity {
         if (alive && invincibleTimer > 0 && (invincibleTimer / 4) % 2 == 0) {
             return;
         }
+        // Bóng mờ vẽ TRƯỚC nhân vật để nằm phía dưới
+        Composite saved = g2.getComposite();
+        for (double[] t : trail) {
+            float alpha = (float) (0.35 * t[2] / TRAIL_LIFE);
+            g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+            animator.draw(g2, (int) Math.round(t[0]) - camera.getX(), (int) Math.round(t[1]) - camera.getY(),
+                    width, direction, false, -1, false, attackBonus > 0);
+        }
+        g2.setComposite(saved);
+
         double attackProgress = isAttacking() ? 1.0 - (double) attackTimer / ATTACK_DURATION : -1;
         animator.draw(g2, screenX(camera), screenY(camera), width, direction, isHurt(), attackProgress,
                 !alive, attackBonus > 0);
@@ -189,12 +243,13 @@ public class Player extends Entity {
 
     @Override
     public void takeDamage(int amount) {
-        if (invincibleTimer > 0 || !alive) {
-            return;
+        if (invincibleTimer > 0 || dashTimer > 0 || !alive) {
+            return; // Đang bất tử hoặc đang lướt -> né được đòn
         }
         super.takeDamage(amount); // Dùng lại logic trừ máu của Entity
         invincibleTimer = INVINCIBLE_FRAMES;
         world.getCamera().shake(12, 5);
+        Sound.play("hurt");
     }
 
     public boolean isAttacking() {
@@ -203,6 +258,15 @@ public class Player extends Entity {
 
     public boolean isInvincible() {
         return invincibleTimer > 0;
+    }
+
+    public boolean isDashing() {
+        return dashTimer > 0;
+    }
+
+    /** 0.0 = vừa lướt xong, 1.0 = đã sẵn sàng lướt tiếp */
+    public double getDashReadiness() {
+        return 1.0 - (double) dashCooldown / DASH_COOLDOWN;
     }
 
     public int getAttackPower() {
