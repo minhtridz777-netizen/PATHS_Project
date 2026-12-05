@@ -22,7 +22,7 @@ public class QuestGiverNpc extends GameObject implements IInteractable {
 
     private static final String NAME = "Già làng";
     private static final int REWARD_GOLD = 100;
-    private static final int REWARD_POTIONS = 2;
+    private static final int REWARD_POTIONS = 4;
 
     protected final World world;
     private int stage = 0;
@@ -54,29 +54,30 @@ public class QuestGiverNpc extends GameObject implements IInteractable {
         switch (stage) {
             case 0 -> {
                 ui.showDialogue(NAME, List.of(
-                        "Chào cháu! Ta là già làng. Dạo này làng ta không được yên ổn...",
-                        "Slime tràn ngập đồng cỏ phía nam, còn Chúa tể Bóng tối đã chiếm hầm ngục ở góc đông nam.",
-                        "Cháu hãy dọn Slime, tìm 3 rương kho báu để có trang bị, rồi hạ gục hắn. Xong việc ta sẽ hậu tạ!"));
+                        "Chào cháu! Ta là già làng. Haizzz, dạo này làng ta không được yên ổn...",
+                        "Slime tràn ngập đồng cỏ phía nam, còn lũ Skeleton thì lảng vảng khắp khu rừng phía đông còn Chúa tể bóng tối thì biến lâu đài thành hầm ngục:((((",
+                        "Cháu hãy dọn 5 Slime, diệt 3 Skeleton và mở 3 rương lấy đồ. Xong việc quay lại đây ta sẽ có hậu tạ!"));
                 qm.addQuest(new Quest("q1", "Dọn dẹp đồng cỏ", "Diệt Slime", "KILL_SLIME", 5));
                 qm.addQuest(new Quest("q2", "Thợ săn kho báu", "Mở rương", "OPEN_CHEST", 3));
-                qm.addQuest(new Quest("q3", "Ánh sáng cuối hầm", "Hạ Boss", "KILL_BOSS", 1));
+                qm.addQuest(new Quest("q3", "Dọn đường vào hầm", "Diệt Skeleton", "KILL_SKELETON", 3));
                 stage = 1;
             }
             case 1 -> {
                 if (qm.isAllCompleted()) {
                     giveReward(player);
                     ui.showDialogue(NAME, List.of(
-                            "Cháu làm được thật rồi! Cả làng mang ơn cháu.",
-                            "Đây là chút quà: " + REWARD_GOLD + " vàng và " + REWARD_POTIONS + " Bình máu. Cầm lấy nhé!"));
+                            "Cháu làm được thật rồi! Ta thay mặt cả cái làng này cảm ơn cháu.",
+                            "Đây là chút quà: " + REWARD_GOLD + " vàng và " + REWARD_POTIONS + " Bình máu. Cháu thương thì thương cho chót, có thể nào đánh đuổi tên Chúa tể Bóng tối kia ra khỏi lâu đài được không?"));
                     stage = 2;
                 } else {
                     int left = qm.getActiveQuests().size();
                     ui.showDialogue(NAME, List.of(
-                            "Cháu còn " + left + " việc chưa xong. Mở bảng nhiệm vụ ở góc phải màn hình xem nhé.",
+                            "Cháu còn " + left + " nhiệm vụ nữa. Làm xong đi rồi hẵng quay lại nhé.",
                             "Nhớ là có 1 rương vàng giấu trong rừng phía đông, bên trong có thanh kiếm tốt lắm!"));
                 }
             }
-            default -> ui.showDialogue(NAME, List.of("Cảm ơn cháu, người hùng của làng ta!"));
+            default -> ui.showDialogue(NAME, List.of(
+                    "Trong lâu đài còn giấu một thanh kiếm rất mạnh mẽ. Ta nghĩ cháu là người xứng đáng có được nó hơn ai hết!"));
         }
     }
 

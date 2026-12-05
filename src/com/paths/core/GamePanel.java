@@ -4,8 +4,13 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.Window;
+import java.awt.event.KeyEvent;
+import javax.swing.JFrame;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 
 import com.paths.core.state.GameStateManager;
 
@@ -35,6 +40,7 @@ public class GamePanel extends JPanel implements Runnable {
     private final GameStateManager stateManager;
 
     private int currentFps = 0; // FPS đo được thật, Leader hiển thị trong chế độ debug (F3)
+    private boolean fullscreen = false;
 
     public GamePanel() {
         setPreferredSize(new Dimension(SCREEN_WIDTH, SCREEN_HEIGHT));
@@ -90,14 +96,50 @@ public class GamePanel extends JPanel implements Runnable {
     }
 
     public void update() {
+        if (keyHandler.consumePress(KeyEvent.VK_F11)) {
+            toggleFullscreen();
+        }
         stateManager.update();
+    }
+
+    /** Bật/tắt toàn màn hình không viền (F11); thoát toàn màn hình sẽ về lại cửa sổ 768x576 */
+    public void toggleFullscreen() {
+        SwingUtilities.invokeLater(() -> {
+            Window w = SwingUtilities.getWindowAncestor(this);
+            if (!(w instanceof JFrame frame)) {
+                return;
+            }
+            fullscreen = !fullscreen;
+            Rectangle screenBounds = frame.getGraphicsConfiguration().getBounds();
+            frame.dispose();
+            frame.setUndecorated(fullscreen);
+            if (fullscreen) {
+                frame.setExtendedState(JFrame.NORMAL);
+                frame.setBounds(screenBounds);
+            } else {
+                frame.setExtendedState(JFrame.NORMAL);
+                frame.pack();
+                frame.setLocationRelativeTo(null);
+            }
+            frame.setVisible(true);
+            requestFocusInWindow();
+        });
     }
 
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
+        int panelW = getWidth();
+        int panelH = getHeight();
+        if (panelW <= 0 || panelH <= 0) {
+            return;
+        }
+        double scaleX = (double) panelW / SCREEN_WIDTH;
+        double scaleY = (double) panelH / SCREEN_HEIGHT;
+
         // Tạo bản sao Graphics để tự dispose(), không dispose bản gốc của Swing
         Graphics2D g2 = (Graphics2D) g.create();
+        g2.scale(scaleX, scaleY);
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR); // Ảnh pixel phóng to vẫn sắc nét

@@ -19,7 +19,7 @@ import com.paths.quest.QuestManager;
  * Chuột phải vào file -> Run 'UITestMain.main()'
  *
  * Già làng đứng ngay cạnh Player. Phím E (Dev 2 đã làm ở Giai đoạn 3) để nói chuyện.
- *   E: nói chuyện / sang câu tiếp      1: giả lập giết 5 Slime   2: mở 3 rương   3: hạ Boss
+ *   E: nói chuyện / sang câu tiếp      1: giả lập giết 5 Slime   2: mở 3 rương   3: diệt 3 Skeleton
  * Kịch bản thử: E (nhận 3 nhiệm vụ) -> 1, 2, 3 (thấy 3 banner) -> E lần nữa (nhận thưởng)
  */
 public class UITestMain {
@@ -36,7 +36,7 @@ public class UITestMain {
                 () -> {
                     if (keys.consumePress(KeyEvent.VK_1)) for (int i = 0; i < 5; i++) qm.onMonsterKilled("SLIME");
                     if (keys.consumePress(KeyEvent.VK_2)) for (int i = 0; i < 3; i++) qm.onChestOpened();
-                    if (keys.consumePress(KeyEvent.VK_3)) qm.onMonsterKilled("BOSS");
+                    if (keys.consumePress(KeyEvent.VK_3)) for (int i = 0; i < 3; i++) qm.onMonsterKilled("SKELETON");
                     if (keys.consumePress(KeyEvent.VK_T)) {
                         world.getUIManager().showDialogue("Người thử", List.of(
                                 "Đây là câu thoại thứ nhất. Chữ hiện dần từng ký tự.",
@@ -53,6 +53,6 @@ public class UITestMain {
     private static void drawHelp(Graphics2D g2) {
         g2.setFont(new Font("SansSerif", Font.PLAIN, 12));
         g2.setColor(Color.WHITE);
-        g2.drawString("T: thử hội thoại   E: nói chuyện   1: diệt 5 Slime   2: mở 3 rương   3: hạ Boss", 400, 160);
+        g2.drawString("T: thử hội thoại   E: nói chuyện   1: diệt 5 Slime   2: mở 3 rương   3: diệt 3 Skeleton", 400, 160);
     }
 }
