@@ -1,24 +1,63 @@
 package com.paths.entity.monster.ai;
 
+import java.util.Random;
+
+import com.paths.core.GamePanel;
 import com.paths.entity.monster.Monster;
+import com.paths.entity.player.Player;
 
 /**
- * PHỤ TRÁCH: Dev 4
- *
- * Hành vi TUẦN TRA: quái tự động đi lại giữa 1 vài điểm mốc (waypoint) hoặc
- * đi 1 hướng ngẫu nhiên rồi đổi hướng sau vài giây, khi CHƯA phát hiện Player.
- *
- * TODO (Dev 4):
- *  1. Lưu 1 hướng di chuyển hiện tại + bộ đếm thời gian (đổi hướng ngẫu nhiên mỗi 1-2 giây).
- *  2. Di chuyển monster theo hướng đó (nhớ phối hợp CollisionChecker của Dev 3 để
- *     không đi xuyên tường).
- *  3. Mỗi frame kiểm tra khoảng cách tới Player: nếu nhỏ hơn detectionRange thì
- *     gọi monster.setAIState(new ChaseBehavior()) để chuyển sang trạng thái rượt đuổi.
+ * Dev 4. Tuần tra: đi tới một điểm ngẫu nhiên quanh nhà, nghỉ, rồi chọn điểm khác.
+ * Mỗi con quái giữ một object riêng nên các biến bên dưới không lẫn giữa các con.
  */
 public class PatrolBehavior implements AIState {
 
+    private static final Random RANDOM = new Random();
+    private static final double PATROL_RADIUS = GamePanel.TILE_SIZE * 2.5;
+
+    private double targetX, targetY;
+    private boolean hasTarget = false;
+    private int waitTimer = RANDOM.nextInt(60);
+    private int stuckTimer = 0;
+    private double lastX, lastY;
+
     @Override
     public void execute(Monster monster) {
-        // TODO (Dev 4): logic tuần tra + kiểm tra điều kiện chuyển sang ChaseBehavior
+        Player player = monster.getWorld().getPlayer();
+        if (!player.isDead() && monster.distanceToPlayer() < monster.getDetectionRange()) {
+            monster.setAIState(new ChaseBehavior());
+            return;
+        }
+
+        if (waitTimer > 0) {
+            waitTimer--;
+            return;
+        }
+        if (!hasTarget) {
+            pickNewTarget(monster);
+        }
+
+        monster.moveToward(targetX, targetY, 0.6); // Tuần tra thì đi thong thả (60% tốc độ)
+
+        // Kiểm tra bị kẹt: vị trí gần như không đổi trong 20 frame liên tiếp
+        boolean barelyMoved = Math.abs(monster.getX() - lastX) + Math.abs(monster.getY() - lastY) < 0.3;
+        stuckTimer = barelyMoved ? stuckTimer + 1 : 0;
+        lastX = monster.getX();
+        lastY = monster.getY();
+
+        double distToTarget = Math.hypot(targetX - monster.getCenterX(), targetY - monster.getCenterY());
+        if (distToTarget < 3 || stuckTimer > 20) {
+            hasTarget = false;
+            stuckTimer = 0;
+            waitTimer = 30 + RANDOM.nextInt(90);
+        }
+    }
+
+    private void pickNewTarget(Monster monster) {
+        double angle = RANDOM.nextDouble() * Math.PI * 2;
+        double radius = RANDOM.nextDouble() * PATROL_RADIUS;
+        targetX = monster.getHomeX() + Math.cos(angle) * radius;
+        targetY = monster.getHomeY() + Math.sin(angle) * radius;
+        hasTarget = true;
     }
 }

@@ -1,43 +1,65 @@
 package com.paths.quest;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
+import com.paths.core.World;
 
-/**
- * PHỤ TRÁCH: Dev 5
- *
- * Quản lý danh sách toàn bộ quest đang hoạt động (active) của người chơi.
- * PlayState (Dev 1) sẽ gọi checkProgress() mỗi frame (hoặc mỗi khi có sự kiện liên
- * quan như giết quái/nhặt đồ) để cập nhật tiến độ quest tương ứng.
- *
- * TODO (Dev 5):
- *  1. addQuest(Quest): thêm quest mới vào activeQuests khi Player nhận quest từ NPC.
- *  2. Thêm cơ chế lắng nghe sự kiện: vd khi Monster (Dev 4) chết, gọi
- *     questManager.onMonsterKilled(monsterType) để cộng dồn tiến độ các quest liên quan
- *     đến việc giết loại quái đó.
- */
+/** Dev 5. Nhiệm vụ đang làm và đã xong. World báo sự kiện (quái chết, mở rương) để cộng tiến độ. */
 public class QuestManager {
 
-    private final List<Quest> activeQuests = new ArrayList<>();
-    private final List<Quest> completedQuests = new ArrayList<>();
+    protected final World world;
+    protected final List<Quest> activeQuests = new ArrayList<>();
+    protected final List<Quest> completedQuests = new ArrayList<>();
+
+    public QuestManager(World world) {
+        this.world = world;
+    }
 
     public void addQuest(Quest quest) {
         activeQuests.add(quest);
+        world.getUIManager().showMessage("Nhiệm vụ mới: " + quest.getTitle());
     }
 
-    public void checkProgress() {
-        // TODO (Dev 5): duyệt qua activeQuests, nếu quest.isCompleted() thì
-        // chuyển từ activeQuests sang completedQuests.
-        activeQuests.removeIf(q -> {
-            if (q.isCompleted()) {
-                completedQuests.add(q);
-                return true;
+    public void onMonsterKilled(String kind) {
+        progress("KILL_" + kind);
+    }
+
+    public void onChestOpened() {
+        progress("OPEN_CHEST");
+    }
+
+    private void progress(String key) {
+        for (Quest q : activeQuests) {
+            if (q.getTargetKey().equals(key)) {
+                q.addProgress(1);
             }
-            return false;
-        });
+        }
+    }
+
+    /** Chuyển quest đã xong sang danh sách hoàn thành. Dùng Iterator để xóa an toàn khi đang duyệt */
+    public void update() {
+        Iterator<Quest> it = activeQuests.iterator();
+        while (it.hasNext()) {
+            Quest q = it.next();
+            if (q.isCompleted()) {
+                it.remove();
+                completedQuests.add(q);
+                world.getUIManager().showBanner("NHIỆM VỤ HOÀN THÀNH", q.getTitle());
+            }
+        }
     }
 
     public List<Quest> getActiveQuests() {
         return activeQuests;
+    }
+
+    public List<Quest> getCompletedQuests() {
+        return completedQuests;
+    }
+
+    /** Đã nhận ít nhất 1 nhiệm vụ và không còn nhiệm vụ nào đang làm */
+    public boolean isAllCompleted() {
+        return activeQuests.isEmpty() && !completedQuests.isEmpty();
     }
 }

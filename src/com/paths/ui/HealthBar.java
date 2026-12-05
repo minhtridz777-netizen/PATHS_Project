@@ -1,26 +1,19 @@
 package com.paths.ui;
 
 import java.awt.Color;
+import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import com.paths.interfaces.IDamageable;
 
-/**
- * PHỤ TRÁCH: Dev 5
- *
- * Vẽ thanh máu dựa trên BẤT KỲ đối tượng nào implements IDamageable - không chỉ
- * riêng Player. Nhờ lập trình dựa trên interface (IDamageable) thay vì dựa trên
- * class cụ thể (Player), class này còn tái sử dụng được để vẽ máu Boss (thanh máu to
- * ở đầu màn hình khi đánh Boss) mà không cần sửa code (đây là lợi ích thực tế của
- * TÍNH TRỪU TƯỢNG khi thiết kế UI).
- *
- * TODO (Dev 5):
- *  1. Vẽ khung viền (màu đen/xám) cố định ở góc trên trái màn hình (vd tọa độ 20,20).
- *  2. Vẽ phần máu hiện tại: chiều rộng = (currentHp / maxHp) * chiều rộng tối đa của thanh máu.
- *  3. Đổi màu thanh máu theo % còn lại (vd xanh lá > 50%, vàng 20-50%, đỏ < 20%).
- */
+/** Dev 5. Thanh máu cho bất kỳ IDamageable nào. drawSmall() là bản mini cho quái. */
 public class HealthBar {
 
-    private final int x, y, width, height;
+    private static final Font LABEL_FONT = new Font("SansSerif", Font.BOLD, 11);
+    private static final double TRAIL_SPEED = 0.01;
+
+    protected final int x, y, width, height;
+    private double shownRatio = -1; // -1 = chưa vẽ lần nào
 
     public HealthBar(int x, int y, int width, int height) {
         this.x = x;
@@ -30,16 +23,65 @@ public class HealthBar {
     }
 
     public void draw(Graphics2D g2, IDamageable target) {
-        double hpPercent = (double) target.getCurrentHp() / target.getMaxHp();
+        double ratio = ratioOf(target);
+        if (shownRatio < 0 || shownRatio < ratio) {
+            shownRatio = ratio;                                     // Hồi máu: nhảy lên ngay
+        } else if (shownRatio > ratio) {
+            shownRatio = Math.max(ratio, shownRatio - TRAIL_SPEED); // Mất máu: co lại từ từ
+        }
 
-        g2.setColor(Color.DARK_GRAY);
-        g2.fillRect(x, y, width, height); // Nền thanh máu (phần máu đã mất)
+        g2.setColor(new Color(60, 22, 26));                         // nền (phần máu đã mất)
+        g2.fillRect(x, y, width, height);
+        g2.setColor(new Color(255, 236, 220));                      // vệt trễ
+        g2.fillRect(x, y, (int) Math.round(width * shownRatio), height);
+        int fillWidth = (int) Math.round(width * ratio);
+        g2.setColor(colorFor(ratio));                               // phần máu còn lại
+        g2.fillRect(x, y, fillWidth, height);
+        g2.setColor(new Color(255, 255, 255, 70));                  // vệt sáng phía trên cho có khối
+        g2.fillRect(x, y, fillWidth, height / 3);
+        g2.setColor(new Color(20, 20, 24));                         // viền
+        g2.drawRect(x, y, width, height);
 
-        // TODO (Dev 5): đổi màu theo hpPercent như mô tả ở trên
-        g2.setColor(Color.RED);
-        g2.fillRect(x, y, (int) (width * hpPercent), height);
-
+        // Chữ "75 / 100" ở giữa thanh
+        String text = target.getCurrentHp() + " / " + target.getMaxHp();
+        g2.setFont(LABEL_FONT);
+        FontMetrics fm = g2.getFontMetrics();
+        int tx = x + (width - fm.stringWidth(text)) / 2;
+        int ty = y + (height + fm.getAscent() - fm.getDescent()) / 2;
+        g2.setColor(new Color(0, 0, 0, 150));
+        g2.drawString(text, tx + 1, ty + 1);                        // bóng chữ
         g2.setColor(Color.WHITE);
-        g2.drawRect(x, y, width, height); // Viền ngoài
+        g2.drawString(text, tx, ty);
+    }
+
+    /** Thanh máu mini cao 5px, không chữ, dùng cho quái */
+    public static void drawSmall(Graphics2D g2, int x, int y, int width, IDamageable target) {
+        double ratio = ratioOf(target);
+        g2.setColor(new Color(20, 20, 24, 200));
+        g2.fillRect(x - 1, y - 1, width + 2, 7);
+        g2.setColor(new Color(60, 22, 26));                         // nền (phần máu đã mất)
+        g2.fillRect(x, y, width, 5);
+        g2.setColor(colorFor(ratio));                               // phần máu còn lại
+        g2.fillRect(x, y, (int) Math.round(width * ratio), 5);
+    }
+
+    /** Tỉ lệ máu 0.0 -> 1.0 */
+    protected static double ratioOf(IDamageable target) {
+        if (target.getMaxHp() <= 0) {
+            return 0;
+        }
+        double ratio = (double) target.getCurrentHp() / target.getMaxHp();
+        return Math.max(0, Math.min(1, ratio));
+    }
+
+    /** Trên 50% xanh lá, 20-50% vàng, dưới 20% đỏ */
+    protected static Color colorFor(double ratio) {
+        if (ratio > 0.5) {
+            return new Color(84, 196, 92);
+        } else if (ratio > 0.2) {
+            return new Color(236, 190, 60);
+        } else {
+            return new Color(222, 64, 56);
+        }
     }
 }

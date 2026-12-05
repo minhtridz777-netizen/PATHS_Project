@@ -1,25 +1,12 @@
 package com.paths.world;
 
 import java.awt.Rectangle;
+
 import com.paths.core.GamePanel;
 import com.paths.entity.Entity;
 import com.paths.entity.GameObject;
 
-/**
- * PHỤ TRÁCH: Dev 3
- *
- * Chịu trách nhiệm kiểm tra va chạm ở 2 dạng:
- *  1. Va chạm với Tilemap (Entity có đi được vào 1 ô tile hay không - vd tường, nước).
- *  2. Va chạm giữa 2 GameObject bất kỳ (Entity vs Entity, dùng Rectangle.intersects()) -
- *     phục vụ Dev 2 (tấn công), Dev 4 (quái đụng player gây damage, nhặt item...).
- *
- * TODO (Dev 3):
- *  1. Hoàn thiện canMoveToTile(): tính ra 4 góc của hitbox entity SAU KHI di chuyển
- *     (dx, dy), đổi từng góc sang tọa độ (cột, hàng) tile bằng cách chia cho TILE_SIZE,
- *     rồi gọi tileManager.isTileBlocking(col, row) cho cả 4 góc.
- *  2. checkEntityCollision() dùng chung cho mọi cặp GameObject (Player-Monster,
- *     Player-Item, Player-Chest...) chỉ cần so 2 hitbox bằng Rectangle.intersects().
- */
+/** Dev 3. Kiểm tra va chạm giữa thực thể với địa hình bản đồ và giữa hai đối tượng với nhau. */
 public class CollisionChecker {
 
     private final TileManager tileManager;
@@ -29,26 +16,61 @@ public class CollisionChecker {
     }
 
     /**
-     * Kiểm tra 1 Entity có thể di chuyển thêm (dx, dy) mà không đâm vào tile chặn đường không.
-     * TODO (Dev 3): implement đầy đủ logic tính 4 góc hitbox như mô tả ở trên.
+     * Kiểm tra thực thể có thể di chuyển thêm đoạn (dx, dy) mà không đâm vào ô chặn đường không.
+     * Hỗ trợ mọi kích thước hitbox (từ nhân vật nhỏ tới Boss lớn hơn nhiều ô gạch).
      */
-    public boolean canMoveToTile(Entity entity, double dx, double dy) {
-        Rectangle futureBounds = entity.getBounds();
-        futureBounds.translate((int) dx, (int) dy);
+    public boolean canMove(Entity entity, double dx, double dy) {
+        if (entity == null) {
+            return false;
+        }
 
-        int leftCol = futureBounds.x / GamePanel.TILE_SIZE;
-        int rightCol = (futureBounds.x + futureBounds.width) / GamePanel.TILE_SIZE;
-        int topRow = futureBounds.y / GamePanel.TILE_SIZE;
-        int bottomRow = (futureBounds.y + futureBounds.height) / GamePanel.TILE_SIZE;
+        // Lấy hộp va chạm hiện tại và tính độ dịch pixel chính xác khớp với Math.round(x + dx)
+        Rectangle current = entity.getBounds();
+        int shiftX = (int) Math.round(entity.getX() + dx) - (int) Math.round(entity.getX());
+        int shiftY = (int) Math.round(entity.getY() + dy) - (int) Math.round(entity.getY());
+        int nextX = current.x + shiftX;
+        int nextY = current.y + shiftY;
 
-        return !tileManager.isTileBlocking(leftCol, topRow)
-                && !tileManager.isTileBlocking(rightCol, topRow)
-                && !tileManager.isTileBlocking(leftCol, bottomRow)
-                && !tileManager.isTileBlocking(rightCol, bottomRow);
+        // Chặn cứng mép ngoài bản đồ (tránh tọa độ âm bị chia nguyên về 0)
+        if (nextX < 0 || nextY < 0
+                || nextX + current.width > tileManager.getMapWidthPx()
+                || nextY + current.height > tileManager.getMapHeightPx()) {
+            return false;
+        }
+
+        int tileSize = GamePanel.TILE_SIZE;
+
+        // Xác định vùng các cột và hàng mà hộp va chạm tương lai sẽ đè lên
+        int leftCol   = nextX / tileSize;
+        int rightCol  = (nextX + current.width - 1) / tileSize;
+        int topRow    = nextY / tileSize;
+        int bottomRow = (nextY + current.height - 1) / tileSize;
+
+        // Duyệt toàn bộ vùng phủ để không bỏ sót vật cản nằm ở giữa thân Boss lớn
+        for (int col = leftCol; col <= rightCol; col++) {
+            for (int row = topRow; row <= bottomRow; row++) {
+                if (tileManager.isTileBlocking(col, row)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
-    /** Kiểm tra va chạm giữa 2 GameObject bất kỳ (dùng chung cho toàn team) */
-    public boolean checkObjectCollision(GameObject a, GameObject b) {
+    /** Kiểm tra 2 đối tượng (ví dụ: Nhân vật và Quái / Rương / Vật phẩm) có chạm nhau không */
+    public boolean intersects(GameObject a, GameObject b) {
+        if (a == null || b == null) {
+            return false;
+        }
         return a.getBounds().intersects(b.getBounds());
+    }
+
+    /** Kiểm tra 1 vùng hình chữ nhật (ví dụ: vùng chém của kiếm) có trúng đối tượng không */
+    public boolean intersects(Rectangle area, GameObject target) {
+        if (area == null || target == null) {
+            return false;
+        }
+        return area.intersects(target.getBounds());
     }
 }

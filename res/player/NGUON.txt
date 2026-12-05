@@ -1,0 +1,2 @@
+knight.png: Sprite sheet nhan vat hiep si 16x16 (4 cot x 10 hang: dung/chay ngang, dung/chay xuong, dung/chay quay lung len, chem 4 huong, luot gio, trung don, guc nga).
+Phat trien va ve them hoat anh tu tile_0097 cua goi "Tiny Dungeon" - Kenney (https://kenney.nl/assets/tiny-dungeon), giay phep CC0 1.0.

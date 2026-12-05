@@ -1,29 +1,25 @@
 package com.paths.core.state;
 
 import java.awt.Graphics2D;
+import com.paths.core.GamePanel;
 
-/**
- * PHỤ TRÁCH: Dev 1 (Leader)
- *
- * Quản lý state hiện tại của game và chuyển đổi giữa các state.
- * GamePanel chỉ gọi duy nhất manager.update() / manager.render() mỗi frame,
- * không cần biết đang ở state nào -> giảm coupling, dễ mở rộng thêm state mới
- * (vd sau này thêm ShopState, CutsceneState... chỉ cần tạo class mới implements GameState).
- */
+/** Dev 1. Giữ màn hình hiện tại và chuyển màn hình bằng setState(). */
 public class GameStateManager {
 
+    private final GamePanel gamePanel;
     private GameState currentState;
 
-    public GameStateManager() {
-        // TODO (Dev 1): Khi MenuState được code xong, set state khởi đầu là Menu:
-        // setState(new MenuState(this));
+    public GameStateManager(GamePanel gamePanel) {
+        this.gamePanel = gamePanel;
+        setState(new MenuState(this)); // Mở game là vào màn hình chính
     }
 
-    /** Chuyển sang state mới: thoát state cũ đúng cách rồi mới vào state mới */
+    /** Rời state cũ cho gọn gàng rồi mới vào state mới */
     public void setState(GameState newState) {
         if (currentState != null) {
             currentState.onExit();
         }
+        gamePanel.getKeyHandler().clearPresses(); // Phím bấm ở màn cũ không "dính" sang màn mới
         currentState = newState;
         currentState.onEnter();
     }
@@ -38,5 +34,13 @@ public class GameStateManager {
         if (currentState != null) {
             currentState.render(g2);
         }
+    }
+
+    public GamePanel getGamePanel() {
+        return gamePanel;
+    }
+
+    public GameState getCurrentState() {
+        return currentState;
     }
 }

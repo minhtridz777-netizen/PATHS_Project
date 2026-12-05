@@ -1,42 +1,83 @@
 package com.paths.world;
 
-import com.paths.entity.player.Player;
+import com.paths.entity.GameObject;
 
-/**
- * PHỤ TRÁCH: Dev 3
- *
- * Camera 2D bám theo Player. Bản chất Camera KHÔNG "di chuyển" bất kỳ hình ảnh nào,
- * nó chỉ giữ 1 độ lệch (offset x, y) để MỌI class khác khi vẽ đều trừ đi offset này:
- *      screenX = worldX - camera.getX()
- *      screenY = worldY - camera.getY()
- * Nhờ vậy khi Player đi tới, "cả thế giới" trông như đang trôi ngược lại, tạo cảm
- * giác camera đang bám theo nhân vật, trong khi Player luôn được vẽ ở giữa màn hình.
- *
- * TODO (Dev 3):
- *  1. update(player): tính camera x/y sao cho player luôn ở giữa màn hình
- *     (x = player.getX() - SCREEN_WIDTH/2).
- *  2. Xử lý "kẹp biên" (clamp): không cho camera đi ra ngoài rìa bản đồ (vd khi player
- *     đứng sát góc map, camera không nên lộ ra vùng đen ngoài bản đồ).
- */
+/** Dev 3. Quản lý góc nhìn (viewport) bám theo nhân vật, kẹp biên bản đồ và rung màn hình. */
 public class Camera {
 
-    private int x;
-    private int y;
+    // Hệ số làm mượt: càng nhỏ camera trượt càng êm (0.15 là mức chuẩn)
+    private static final double SMOOTHING = 0.15;
+
     private final int screenWidth;
     private final int screenHeight;
+
+    private double x;
+    private double y;
+
+    private int shakeFrames = 0;
+    private int shakeIntensity = 0;
+    private int shakeOffsetX = 0;
+    private int shakeOffsetY = 0;
 
     public Camera(int screenWidth, int screenHeight) {
         this.screenWidth = screenWidth;
         this.screenHeight = screenHeight;
     }
 
-    public void update(Player player) {
-        // TODO (Dev 3): tính offset để player luôn nằm giữa màn hình, ví dụ:
-        // x = (int) player.getX() - screenWidth / 2;
-        // y = (int) player.getY() - screenHeight / 2;
-        // TODO (Dev 3): clamp x,y trong khoảng [0, mapWidthPixels - screenWidth] và tương tự cho y.
+    /** Cập nhật vị trí camera bám theo tâm của mục tiêu và kẹp trong giới hạn bản đồ */
+    public void update(GameObject target, int mapWidthPx, int mapHeightPx) {
+        if (target != null) {
+            // Đưa tâm nhân vật về chính giữa màn hình
+            double targetX = target.getCenterX() - (screenWidth / 2.0);
+            double targetY = target.getCenterY() - (screenHeight / 2.0);
+
+            // Nội suy tuyến tính (Lerp) để camera lướt theo từ từ thay vì giật cứng
+            x += (targetX - x) * SMOOTHING;
+            y += (targetY - y) * SMOOTHING;
+        }
+
+        // Kẹp biên: không cho camera đi ra ngoài vùng đen bên ngoài bản đồ
+        double maxX = Math.max(0, mapWidthPx - screenWidth);
+        double maxY = Math.max(0, mapHeightPx - screenHeight);
+        if (x < 0) x = 0;
+        if (y < 0) y = 0;
+        if (x > maxX) x = maxX;
+        if (y > maxY) y = maxY;
+
+        // Tính độ lệch rung màn hình (tính sau khi kẹp biên để đứng sát góc map vẫn rung được)
+        if (shakeFrames > 0) {
+            shakeOffsetX = (int) Math.round((Math.random() * 2 - 1) * shakeIntensity);
+            shakeOffsetY = (int) Math.round((Math.random() * 2 - 1) * shakeIntensity);
+            shakeFrames--;
+        } else {
+            shakeOffsetX = 0;
+            shakeOffsetY = 0;
+            shakeIntensity = 0;
+        }
     }
 
-    public int getX() { return x; }
-    public int getY() { return y; }
+    /** Nhảy thẳng góc nhìn tới mục tiêu ngay lập tức (dùng khi vừa qua Cổng dịch chuyển sang bản đồ khác) */
+    public void snapTo(GameObject target, int mapWidthPx, int mapHeightPx) {
+        if (target == null) {
+            return;
+        }
+        double maxX = Math.max(0, mapWidthPx - screenWidth);
+        double maxY = Math.max(0, mapHeightPx - screenHeight);
+        x = Math.max(0, Math.min(maxX, target.getCenterX() - (screenWidth / 2.0)));
+        y = Math.max(0, Math.min(maxY, target.getCenterY() - (screenHeight / 2.0)));
+    }
+
+    /** Kích hoạt hiệu ứng rung màn hình trong số frame nhất định với biên độ pixel */
+    public void shake(int frames, int intensity) {
+        this.shakeFrames = Math.max(this.shakeFrames, frames);
+        this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+    }
+
+    public int getX() {
+        return (int) Math.round(x) + shakeOffsetX;
+    }
+
+    public int getY() {
+        return (int) Math.round(y) + shakeOffsetY;
+    }
 }
